@@ -1,0 +1,63 @@
+name: Findus
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: write
+
+jobs:
+  pruefen:
+    name: Tests und Bündelung
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run check
+
+  apk:
+    name: APK bauen
+    needs: pruefen
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: npm ci
+      - name: Versionsnummer setzen
+        run: |
+          node -e "
+          const fs = require('fs');
+          const d = JSON.parse(fs.readFileSync('app.json', 'utf8'));
+          d.expo.android.versionCode = Number(process.env.GITHUB_RUN_NUMBER);
+          d.expo.version = '1.0.' + process.env.GITHUB_RUN_NUMBER;
+          fs.writeFileSync('app.json', JSON.stringify(d, null, 2));
+          "
+      - run: npx expo prebuild --platform android --no-install
+      - name: APK bauen
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
+      - name: APK veröffentlichen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk Findus.apk
+          gh release delete neueste --yes --cleanup-tag || true
+          gh release create neueste Findus.apk \
+            --title "Findus 1.0.${GITHUB_RUN_NUMBER}" \
+            --notes "Version 1.0.${GITHUB_RUN_NUMBER}, Stand ${GITHUB_SHA}" \
+            --target "${GITHUB_SHA}"

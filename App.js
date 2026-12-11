@@ -1,0 +1,244 @@
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  Alert, AppState, BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
+import {
+  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, verlaufLesen, zugriffOk,
+} from './src/storage';
+import { ortText } from './src/sorter';
+
+const PAKET = 'com.schroeterdino.findus';
+const FARBE = {
+  hell: '#F4F7FB', karte: '#FFFFFF', blau: '#1F5FBF', blauDunkel: '#16408A',
+  text: '#14213D', grau: '#5B6577', rand: '#D5DDEA', gruen: '#1E7B3A', gruenHell: '#E3F4E8',
+};
+
+function GrosserKnopf({ titel, unter, onPress, helle }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      style={({ pressed }) => [s.knopf, helle && s.knopfHell, pressed && s.gedrueckt]}
+    >
+      <Text style={[s.knopfText, helle && s.knopfTextHell]}>{titel}</Text>
+      {unter ? <Text style={[s.knopfUnter, helle && { color: FARBE.grau }]}>{unter}</Text> : null}
+    </Pressable>
+  );
+}
+
+function Kopf({ titel, zurueck }) {
+  return (
+    <View style={s.kopf}>
+      {zurueck ? (
+        <Pressable onPress={zurueck} accessibilityRole="button" style={s.zurueck}>
+          <Text style={s.zurueckText}>‹ Zurück</Text>
+        </Pressable>
+      ) : null}
+      <Text style={s.titel}>{titel}</Text>
+    </View>
+  );
+}
+
+function DateiKarte({ datei }) {
+  const fehler = (e) => Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
+  return (
+    <View style={s.karte}>
+      <Text style={s.dateiName}>{datei.name}</Text>
+      <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
+      <View style={s.zeile}>
+        <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
+          <Text style={s.kleinText}>Öffnen</Text>
+        </Pressable>
+        <Pressable style={[s.klein, s.kleinGruen, { flex: 1 }]} onPress={() => dateiSenden(datei.uri, datei.name).catch(fehler)}>
+          <Text style={s.kleinText}>Senden</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function Liste({ daten, leer }) {
+  return (
+    <FlatList
+      data={daten}
+      keyExtractor={(d, i) => d.uri || String(i)}
+      renderItem={({ item }) => <DateiKarte datei={item} />}
+      ListEmptyComponent={<Text style={s.leer}>{leer}</Text>}
+      contentContainerStyle={{ paddingBottom: 40 }}
+    />
+  );
+}
+
+export default function App() {
+  const [seite, setSeite] = useState('laedt');
+  const [meldung, setMeldung] = useState(null);
+  const [neu, setNeu] = useState([]);
+  const [dateien, setDateien] = useState([]);
+  const [kat, setKat] = useState(null);
+  const [suche, setSuche] = useState('');
+  const [versuchtNochmal, setVersuchtNochmal] = useState(false);
+  const laeuft = useRef(false);
+
+  const neuLaden = useCallback(() => {
+    setNeu(verlaufLesen());
+    setDateien(alleDateien());
+  }, []);
+
+  const pruefenUndAufraeumen = useCallback(async () => {
+    if (laeuft.current) return;
+    laeuft.current = true;
+    try {
+      if (!zugriffOk()) {
+        setSeite((alt) => (alt === 'laedt' || alt === 'start' ? 'erlaubnis' : alt));
+        return;
+      }
+      setSeite((alt) => (alt === 'laedt' || alt === 'erlaubnis' ? 'start' : alt));
+      const { verschoben, fehler } = await aufraeumen();
+      if (verschoben.length > 0) setMeldung(`${verschoben.length} neue ${verschoben.length === 1 ? 'Datei' : 'Dateien'} sortiert.`);
+      else if (fehler > 0) setMeldung('Manche Dateien konnten nicht sortiert werden.');
+      neuLaden();
+    } catch (e) {
+      setMeldung('Beim Sortieren ist etwas schiefgegangen.');
+    } finally {
+      laeuft.current = false;
+    }
+  }, [neuLaden]);
+
+  useEffect(() => {
+    pruefenUndAufraeumen();
+    const abo = AppState.addEventListener('change', (z) => { if (z === 'active') pruefenUndAufraeumen(); });
+    return () => abo.remove();
+  }, [pruefenUndAufraeumen]);
+
+  useEffect(() => {
+    const abo = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (seite === 'ordner') { setSeite('dateien'); return true; }
+      if (seite !== 'start' && seite !== 'laedt' && seite !== 'erlaubnis') { setSeite('start'); return true; }
+      return false;
+    });
+    return () => abo.remove();
+  }, [seite]);
+
+  const zurStart = () => setSeite('start');
+  let inhalt = null;
+
+  if (seite === 'laedt') {
+    inhalt = <Text style={s.leer}>Einen Moment …</Text>;
+  } else if (seite === 'erlaubnis') {
+    inhalt = (
+      <View>
+        <Kopf titel="Willkommen bei Findus" />
+        <View style={s.karte}>
+          <Text style={s.text}>Findus sortiert deine heruntergeladenen Dateien und sagt dir, wo sie liegen.</Text>
+          <Text style={s.text}>Dafür braucht Findus einmal deine Erlaubnis:</Text>
+          <Text style={s.schritt}>1. Tippe auf den blauen Knopf.</Text>
+          <Text style={s.schritt}>2. Schalte bei Findus den Schalter ein.</Text>
+          <Text style={s.schritt}>3. Gehe zurück zu Findus.</Text>
+        </View>
+        <GrosserKnopf titel="Erlaubnis geben" onPress={() => erlaubnisSeiteOeffnen(PAKET).catch(() => Alert.alert('Bitte öffne die Einstellungen', 'Suche dort nach "Zugriff auf alle Dateien" und erlaube ihn für Findus.'))} />
+        <GrosserKnopf titel="Ich habe es erlaubt" helle onPress={() => { if (zugriffOk()) pruefenUndAufraeumen(); else setVersuchtNochmal(true); }} />
+        {versuchtNochmal ? <Text style={s.hinweis}>Das hat noch nicht geklappt. Bitte schalte den Schalter bei Findus ein und versuche es noch einmal.</Text> : null}
+      </View>
+    );
+  } else if (seite === 'start') {
+    inhalt = (
+      <View>
+        <Kopf titel="Findus" />
+        {meldung ? (
+          <Pressable style={s.meldung} onPress={() => { setMeldung(null); setSeite('neu'); }}>
+            <Text style={s.meldungText}>{meldung}</Text>
+            <Text style={s.meldungUnter}>Tippe hier, um zu sehen, wo sie liegen.</Text>
+          </Pressable>
+        ) : null}
+        <GrosserKnopf titel="Neu hinzugekommen" unter="Das Neueste zuerst" onPress={() => { neuLaden(); setSeite('neu'); }} />
+        <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
+        <GrosserKnopf titel="Suchen" unter="Name der Datei eintippen" onPress={() => { neuLaden(); setSuche(''); setSeite('suche'); }} />
+        <GrosserKnopf titel="Jetzt aufräumen" helle onPress={pruefenUndAufraeumen} />
+      </View>
+    );
+  } else if (seite === 'neu') {
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel="Neu hinzugekommen" zurueck={zurStart} />
+        <Liste daten={neu.map((n) => ({ ...n }))} leer="Noch nichts sortiert. Lade eine Datei herunter und tippe auf „Jetzt aufräumen“." />
+      </View>
+    );
+  } else if (seite === 'dateien') {
+    const zaehler = {};
+    dateien.forEach((d) => { const k = d.weg[0] || 'Sonstiges'; zaehler[k] = (zaehler[k] || 0) + 1; });
+    const kategorien = Object.keys(zaehler).sort();
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel="Meine Dateien" zurueck={zurStart} />
+        {kategorien.length === 0 ? <Text style={s.leer}>Hier ist noch nichts. Tippe auf der Startseite auf „Jetzt aufräumen“.</Text> : null}
+        {kategorien.map((k) => (
+          <GrosserKnopf key={k} titel={k} unter={`${zaehler[k]} ${zaehler[k] === 1 ? 'Datei' : 'Dateien'}`} onPress={() => { setKat(k); setSeite('ordner'); }} />
+        ))}
+      </View>
+    );
+  } else if (seite === 'ordner') {
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel={kat} zurueck={() => setSeite('dateien')} />
+        <Liste daten={dateien.filter((d) => d.weg[0] === kat)} leer="Hier ist nichts." />
+      </View>
+    );
+  } else if (seite === 'suche') {
+    const wort = suche.trim().toLowerCase();
+    const treffer = wort ? dateien.filter((d) => d.name.toLowerCase().includes(wort) || d.weg[0].toLowerCase().includes(wort)) : [];
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel="Suchen" zurueck={zurStart} />
+        <TextInput
+          style={s.eingabe}
+          value={suche}
+          onChangeText={setSuche}
+          placeholder="Zum Beispiel: Abrechnung"
+          placeholderTextColor={FARBE.grau}
+          autoFocus
+        />
+        <Liste daten={treffer} leer={wort ? 'Nichts gefunden.' : 'Tippe ein Wort ein. Mit dem Mikrofon auf der Tastatur kannst du auch sprechen.'} />
+      </View>
+    );
+  }
+
+  return (
+    <SafeAreaProvider>
+      <SafeAreaView style={s.root}>
+        <StatusBar style="dark" />
+        {inhalt}
+      </SafeAreaView>
+    </SafeAreaProvider>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: FARBE.hell, paddingHorizontal: 18 },
+  kopf: { paddingTop: 12, paddingBottom: 10 },
+  titel: { fontSize: 34, fontWeight: '800', color: FARBE.text },
+  zurueck: { paddingVertical: 10, alignSelf: 'flex-start' },
+  zurueckText: { fontSize: 22, color: FARBE.blau, fontWeight: '700' },
+  knopf: { backgroundColor: FARBE.blau, borderRadius: 18, paddingVertical: 20, paddingHorizontal: 22, marginTop: 14, minHeight: 84, justifyContent: 'center' },
+  knopfHell: { backgroundColor: FARBE.karte, borderWidth: 2, borderColor: FARBE.blau },
+  gedrueckt: { opacity: 0.75 },
+  knopfText: { fontSize: 26, fontWeight: '800', color: '#FFFFFF' },
+  knopfTextHell: { color: FARBE.blau },
+  knopfUnter: { fontSize: 18, color: '#DCE7FA', marginTop: 4 },
+  karte: { backgroundColor: FARBE.karte, borderRadius: 18, padding: 18, marginTop: 14, borderWidth: 1, borderColor: FARBE.rand },
+  dateiName: { fontSize: 22, fontWeight: '700', color: FARBE.text },
+  ort: { fontSize: 18, color: FARBE.grau, marginTop: 6 },
+  zeile: { flexDirection: 'row', gap: 12, marginTop: 14 },
+  klein: { backgroundColor: FARBE.blau, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
+  kleinGruen: { backgroundColor: FARBE.gruen },
+  kleinText: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' },
+  leer: { fontSize: 20, color: FARBE.grau, marginTop: 30, lineHeight: 28 },
+  text: { fontSize: 22, color: FARBE.text, lineHeight: 30, marginBottom: 12 },
+  schritt: { fontSize: 22, color: FARBE.text, lineHeight: 32, fontWeight: '600' },
+  hinweis: { fontSize: 20, color: '#9A2A1E', marginTop: 16, lineHeight: 28 },
+  meldung: { backgroundColor: FARBE.gruenHell, borderRadius: 16, padding: 16, marginTop: 8, borderWidth: 2, borderColor: FARBE.gruen },
+  meldungText: { fontSize: 22, fontWeight: '800', color: FARBE.gruen },
+  meldungUnter: { fontSize: 18, color: FARBE.text, marginTop: 4 },
+  eingabe: { backgroundColor: FARBE.karte, borderWidth: 2, borderColor: FARBE.blau, borderRadius: 14, fontSize: 24, paddingHorizontal: 16, paddingVertical: 14, color: FARBE.text, marginTop: 6 },
+});

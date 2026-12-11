@@ -1,0 +1,183 @@
+// Zugriff auf Dateien des Handys für Findus.
+import { Directory, File, Paths } from 'expo-file-system';
+import { getContentUriAsync } from 'expo-file-system/legacy';
+import * as Sharing from 'expo-sharing';
+import * as IntentLauncher from 'expo-intent-launcher';
+import { zielWeg, freierName, kategorie } from './sorter';
+
+export const DOWNLOAD_URI = 'file:///storage/emulated/0/Download';
+export const FINDUS_URI = 'file:///storage/emulated/0/Documents/Findus';
+const LOG_NAME = 'findus-verlauf.json';
+const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nicht angefasst
+
+const MIME = {
+  pdf: 'application/pdf',
+  jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic',
+  webp: 'image/webp', gif: 'image/gif',
+  doc: 'application/msword',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  xls: 'application/vnd.ms-excel',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  txt: 'text/plain',
+};
+
+export function mimeFuer(name) {
+  const i = name.lastIndexOf('.');
+  const ext = i < 0 ? '' : name.slice(i + 1).toLowerCase();
+  return MIME[ext] || '*/*';
+}
+
+function zeitVon(datei) {
+  const t = datei.lastModified ?? datei.modificationTime;
+  if (!t) return Date.now();
+  return t < 1e12 ? t * 1000 : t; // Sekunden in Millisekunden umrechnen
+}
+
+function ordner(basis, weg) {
+  let dir = new Directory(basis);
+  for (const teil of weg) dir = new Directory(dir, teil);
+  return dir;
+}
+
+// Prüft, ob Findus auf Download-Ordner und Zielordner zugreifen darf.
+export function zugriffOk() {
+  try {
+    new Directory(DOWNLOAD_URI).list();
+    new Directory(FINDUS_URI).create({ intermediates: true, idempotent: true });
+    return true;
+  } catch (e) {
+    return false;
+  }
+}
+
+// ---------- Verlauf ("Neu hinzugekommen") ----------
+
+function verlaufDatei() {
+  return new File(Paths.document, LOG_NAME);
+}
+
+export function verlaufLesen() {
+  try {
+    const f = verlaufDatei();
+    if (!f.exists) return [];
+    const liste = JSON.parse(f.textSync());
+    return Array.isArray(liste) ? liste : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function verlaufSchreiben(liste) {
+  try {
+    const f = verlaufDatei();
+    if (!f.exists) f.create();
+    f.writeSync(JSON.stringify(liste.slice(0, 200)));
+  } catch (e) {
+    // Verlauf ist nur Komfort, ein Fehler darf das Sortieren nicht stoppen
+  }
+}
+
+// ---------- Aufräumen ----------
+
+// Sortiert alle passenden Dateien aus Downloads in den Findus-Ordner.
+// Gibt zurück, was verschoben wurde und was nicht geklappt hat.
+export async function aufraeumen() {
+  const verschoben = [];
+  let fehler = 0;
+  const eintraege = new Directory(DOWNLOAD_URI).list();
+  const jetzt = Date.now();
+
+  for (const eintrag of eintraege) {
+    if (!(eintrag instanceof File)) continue;
+    const name = eintrag.name;
+    if (!kategorie(name)) continue;
+    const zeit = zeitVon(eintrag);
+    if (jetzt - zeit < MIN_ALTER_MS) continue;
+
+    try {
+      const weg = zielWeg(name, zeit);
+      const zielOrdner = ordner(FINDUS_URI, weg);
+      zielOrdner.create({ intermediates: true, idempotent: true });
+      const vorhanden = zielOrdner.list().map((e) => e.name);
+      const neuerName = freierName(name, vorhanden);
+      const ziel = new File(zielOrdner, neuerName);
+      await eintrag.move(ziel);
+      verschoben.push({
+        id: `${jetzt}-${verschoben.length}-${neuerName}`,
+        name: neuerName,
+        weg,
+        uri: ziel.uri,
+        zeit: jetzt,
+      });
+    } catch (e) {
+      fehler += 1;
+    }
+  }
+
+  if (verschoben.length > 0) {
+    verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
+  }
+  return { verschoben, fehler };
+}
+
+// ---------- Alle Dateien im Findus-Ordner ----------
+
+function sammeln(dir, weg, ergebnis) {
+  let eintraege = [];
+  try {
+    eintraege = dir.list();
+  } catch (e) {
+    return;
+  }
+  for (const e of eintraege) {
+    if (e instanceof Directory) sammeln(e, [...weg, e.name], ergebnis);
+    else if (e instanceof File) {
+      ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse: e.size });
+    }
+  }
+}
+
+export function alleDateien() {
+  const ergebnis = [];
+  const wurzel = new Directory(FINDUS_URI);
+  if (!wurzel.exists) return ergebnis;
+  sammeln(wurzel, [], ergebnis);
+  ergebnis.sort((a, b) => b.zeit - a.zeit);
+  return ergebnis;
+}
+
+// ---------- Öffnen und Senden ----------
+
+export async function dateiOeffnen(uri, name) {
+  const inhaltsUri = await getContentUriAsync(uri);
+  await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+    data: inhaltsUri,
+    flags: 1, // Leserecht für die andere App
+    type: mimeFuer(name),
+  });
+}
+
+export async function dateiSenden(uri, name) {
+  const optionen = { mimeType: mimeFuer(name), dialogTitle: 'Senden' };
+  try {
+    await Sharing.shareAsync(uri, optionen);
+  } catch (e) {
+    // Zweiter Versuch über eine Kopie im App-Zwischenspeicher
+    const kopie = new File(Paths.cache, name);
+    if (kopie.exists) kopie.delete();
+    await new File(uri).copy(kopie);
+    await Sharing.shareAsync(kopie.uri, optionen);
+  }
+}
+
+// ---------- Erlaubnis ----------
+
+export async function erlaubnisSeiteOeffnen(paket) {
+  try {
+    await IntentLauncher.startActivityAsync('android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION', {
+      data: `package:${paket}`,
+    });
+  } catch (e) {
+    await IntentLauncher.startActivityAsync('android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION');
+  }
+}
