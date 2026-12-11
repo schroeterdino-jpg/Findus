@@ -7,6 +7,8 @@ import { zielWeg, freierName, kategorie } from './sorter';
 
 export const DOWNLOAD_URI = 'file:///storage/emulated/0/Download';
 export const FINDUS_URI = 'file:///storage/emulated/0/Documents/Findus';
+const WURZEL_URI = 'file:///storage/emulated/0';
+const FINDUS_WEG = ['Documents', 'Findus'];
 const LOG_NAME = 'findus-verlauf.json';
 const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nicht angefasst
 
@@ -33,9 +35,24 @@ function zeitVon(datei) {
   return t < 1e12 ? t * 1000 : t; // Sekunden in Millisekunden umrechnen
 }
 
-function ordner(basis, weg) {
-  let dir = new Directory(basis);
-  for (const teil of weg) dir = new Directory(dir, teil);
+let letzterFehlerText = '';
+export function letzterFehler() {
+  return letzterFehlerText;
+}
+function fehlerMerken(e) {
+  letzterFehlerText = String(e?.message || e);
+}
+
+// Expo erlaubt "Ordner anlegen" nur in schon vorhandenen Ordnern.
+// Deshalb gehen wir Schritt für Schritt: vorhandenen Unterordner nehmen, sonst neu anlegen.
+function unterordner(eltern, name) {
+  const vorhanden = eltern.list().find((e) => e instanceof Directory && e.name === name);
+  return vorhanden || eltern.createDirectory(name);
+}
+
+function ordnerSicher(weg) {
+  let dir = new Directory(WURZEL_URI);
+  for (const teil of weg) dir = unterordner(dir, teil);
   return dir;
 }
 
@@ -43,9 +60,11 @@ function ordner(basis, weg) {
 export function zugriffOk() {
   try {
     new Directory(DOWNLOAD_URI).list();
-    new Directory(FINDUS_URI).create({ intermediates: true, idempotent: true });
+    ordnerSicher(FINDUS_WEG);
+    letzterFehlerText = '';
     return true;
   } catch (e) {
+    fehlerMerken(e);
     return false;
   }
 }
@@ -96,21 +115,27 @@ export async function aufraeumen() {
 
     try {
       const weg = zielWeg(name, zeit);
-      const zielOrdner = ordner(FINDUS_URI, weg);
-      zielOrdner.create({ intermediates: true, idempotent: true });
-      const vorhanden = zielOrdner.list().map((e) => e.name);
-      const neuerName = freierName(name, vorhanden);
-      const ziel = new File(zielOrdner, neuerName);
-      await eintrag.move(ziel);
+      const zielOrdner = ordnerSicher([...FINDUS_WEG, ...weg]);
+      const belegt = [...zielOrdner.list().map((e) => e.name), ...eintraege.filter((e) => e !== eintrag).map((e) => e.name)];
+      const neuerName = freierName(name, belegt);
+      if (neuerName !== name) eintrag.rename(neuerName);
+      try {
+        await eintrag.move(zielOrdner);
+      } catch (e) {
+        // Zweiter Weg: kopieren und danach das Original löschen
+        await eintrag.copy(zielOrdner);
+        eintrag.delete();
+      }
       verschoben.push({
         id: `${jetzt}-${verschoben.length}-${neuerName}`,
         name: neuerName,
         weg,
-        uri: ziel.uri,
+        uri: new File(zielOrdner, neuerName).uri,
         zeit: jetzt,
       });
     } catch (e) {
       fehler += 1;
+      fehlerMerken(e);
     }
   }
 

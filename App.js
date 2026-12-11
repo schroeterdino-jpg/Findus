@@ -5,7 +5,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, verlaufLesen, zugriffOk,
 } from './src/storage';
 import { ortText } from './src/sorter';
 
@@ -79,6 +79,7 @@ export default function App() {
   const [kat, setKat] = useState(null);
   const [suche, setSuche] = useState('');
   const [versuchtNochmal, setVersuchtNochmal] = useState(false);
+  const [fehlerText, setFehlerText] = useState('');
   const laeuft = useRef(false);
 
   const neuLaden = useCallback(() => {
@@ -98,6 +99,7 @@ export default function App() {
       const { verschoben, fehler } = await aufraeumen();
       if (verschoben.length > 0) setMeldung(`${verschoben.length} neue ${verschoben.length === 1 ? 'Datei' : 'Dateien'} sortiert.`);
       else if (fehler > 0) setMeldung('Manche Dateien konnten nicht sortiert werden.');
+      setFehlerText(fehler > 0 ? letzterFehler() : '');
       neuLaden();
     } catch (e) {
       setMeldung('Beim Sortieren ist etwas schiefgegangen.');
@@ -140,6 +142,7 @@ export default function App() {
         <GrosserKnopf titel="Erlaubnis geben" onPress={() => erlaubnisSeiteOeffnen(PAKET).catch(() => Alert.alert('Bitte öffne die Einstellungen', 'Suche dort nach "Zugriff auf alle Dateien" und erlaube ihn für Findus.'))} />
         <GrosserKnopf titel="Ich habe es erlaubt" helle onPress={() => { if (zugriffOk()) pruefenUndAufraeumen(); else setVersuchtNochmal(true); }} />
         {versuchtNochmal ? <Text style={s.hinweis}>Das hat noch nicht geklappt. Bitte schalte den Schalter bei Findus ein und versuche es noch einmal.</Text> : null}
+        {versuchtNochmal && letzterFehler() ? <Text style={s.technik}>Technische Meldung: {letzterFehler()}</Text> : null}
       </View>
     );
   } else if (seite === 'start') {
@@ -152,6 +155,7 @@ export default function App() {
             <Text style={s.meldungUnter}>Tippe hier, um zu sehen, wo sie liegen.</Text>
           </Pressable>
         ) : null}
+        {fehlerText ? <Text style={s.technik}>Technische Meldung: {fehlerText}</Text> : null}
         <GrosserKnopf titel="Neu hinzugekommen" unter="Das Neueste zuerst" onPress={() => { neuLaden(); setSeite('neu'); }} />
         <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
         <GrosserKnopf titel="Suchen" unter="Name der Datei eintippen" onPress={() => { neuLaden(); setSuche(''); setSeite('suche'); }} />
@@ -236,6 +240,7 @@ const s = StyleSheet.create({
   leer: { fontSize: 20, color: FARBE.grau, marginTop: 30, lineHeight: 28 },
   text: { fontSize: 22, color: FARBE.text, lineHeight: 30, marginBottom: 12 },
   schritt: { fontSize: 22, color: FARBE.text, lineHeight: 32, fontWeight: '600' },
+  technik: { fontSize: 15, color: FARBE.grau, marginTop: 12, lineHeight: 21 },
   hinweis: { fontSize: 20, color: '#9A2A1E', marginTop: 16, lineHeight: 28 },
   meldung: { backgroundColor: FARBE.gruenHell, borderRadius: 16, padding: 16, marginTop: 8, borderWidth: 2, borderColor: FARBE.gruen },
   meldungText: { fontSize: 22, fontWeight: '800', color: FARBE.gruen },
