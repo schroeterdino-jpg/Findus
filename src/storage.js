@@ -173,8 +173,19 @@ export function alleDateien() {
 
 // ---------- Öffnen und Senden ----------
 
+// Android gibt Dateien aus dem freien Speicher nicht direkt an andere Apps weiter.
+// Darum legt Findus kurz eine Kopie im eigenen Zwischenspeicher an und gibt diese weiter.
+async function kopieFuerWeitergabe(uri, name) {
+  const ordnerKurz = new Directory(Paths.cache, 'findus-weitergabe');
+  if (ordnerKurz.exists) ordnerKurz.delete();
+  ordnerKurz.create({ intermediates: true, idempotent: true });
+  await new File(uri).copy(ordnerKurz);
+  return new File(ordnerKurz, name).uri;
+}
+
 export async function dateiOeffnen(uri, name) {
-  const inhaltsUri = await getContentUriAsync(uri);
+  const kopie = await kopieFuerWeitergabe(uri, name);
+  const inhaltsUri = await getContentUriAsync(kopie);
   await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
     data: inhaltsUri,
     flags: 1, // Leserecht für die andere App
@@ -183,16 +194,8 @@ export async function dateiOeffnen(uri, name) {
 }
 
 export async function dateiSenden(uri, name) {
-  const optionen = { mimeType: mimeFuer(name), dialogTitle: 'Senden' };
-  try {
-    await Sharing.shareAsync(uri, optionen);
-  } catch (e) {
-    // Zweiter Versuch über eine Kopie im App-Zwischenspeicher
-    const kopie = new File(Paths.cache, name);
-    if (kopie.exists) kopie.delete();
-    await new File(uri).copy(kopie);
-    await Sharing.shareAsync(kopie.uri, optionen);
-  }
+  const kopie = await kopieFuerWeitergabe(uri, name);
+  await Sharing.shareAsync(kopie, { mimeType: mimeFuer(name), dialogTitle: 'Senden' });
 }
 
 // ---------- Erlaubnis ----------
