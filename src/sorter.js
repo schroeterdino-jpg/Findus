@@ -46,10 +46,45 @@ function kategorie(name) {
   return null; // zum Beispiel APK, ZIP, Videos: bleiben, wo sie sind
 }
 
+// Sucht Monat und Jahr im Dateinamen, zum Beispiel "Abrechnung_September_2026.pdf"
+// oder "Abrechnung_09_2026.pdf". Ein Jahr muss dabei sein, sonst ist es zu unsicher.
+// Gibt { jahr, monat } (monat 0 bis 11) zurück, oder null.
+const MONATSNAMEN = [
+  ['januar'], ['februar'], ['märz', 'maerz'], ['april'], ['mai'], ['juni'],
+  ['juli'], ['august'], ['september'], ['oktober'], ['november'], ['dezember'],
+];
+
+function jahrOk(jahr) {
+  return jahr >= 2000 && jahr <= new Date().getFullYear() + 1;
+}
+
+function datumAusName(name) {
+  const klein = name.toLowerCase();
+
+  // 1. Monatsname und Jahr, zum Beispiel "september_2026"
+  for (let m = 0; m < 12; m += 1) {
+    for (const wort of MONATSNAMEN[m]) {
+      const re = new RegExp(`(^|[^a-zäöüß])${wort}([^a-zäöüß0-9]*)(20\\d{2})(\\D|$)`);
+      const treffer = klein.match(re);
+      if (treffer && jahrOk(Number(treffer[3]))) return { jahr: Number(treffer[3]), monat: m };
+    }
+  }
+
+  // 2. Zahlen: "09_2026", "09.2026" oder "2026-09"
+  let t = klein.match(/(^|\D)(0?[1-9]|1[0-2])[._-](20\d{2})(\D|$)/);
+  if (t && jahrOk(Number(t[3]))) return { jahr: Number(t[3]), monat: Number(t[2]) - 1 };
+  t = klein.match(/(^|\D)(20\d{2})[._-](0?[1-9]|1[0-2])(\D|$)/);
+  if (t && jahrOk(Number(t[2]))) return { jahr: Number(t[2]), monat: Number(t[3]) - 1 };
+  return null;
+}
+
 // Ordner-Weg unter dem Findus-Ordner, zum Beispiel ['Abrechnungen', '2026', 'Dezember'].
+// Monat und Jahr kommen aus dem Dateinamen, wenn dort welche stehen, sonst vom Datum der Datei.
 function zielWeg(name, aenderungsZeit) {
   const kat = kategorie(name);
   if (!kat) return null;
+  const aus = datumAusName(name);
+  if (aus) return [kat, String(aus.jahr), MONATE[aus.monat]];
   const d = new Date(aenderungsZeit);
   return [kat, String(d.getFullYear()), MONATE[d.getMonth()]];
 }
@@ -70,4 +105,4 @@ function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, kategorie, zielWeg, freierName, ortText, istUnfertig, endung };
+module.exports = { MONATE, datumAusName, kategorie, zielWeg, freierName, ortText, istUnfertig, endung };

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { kategorie, zielWeg, freierName, ortText, istUnfertig } = require('../src/sorter');
+const { datumAusName, kategorie, zielWeg, freierName, ortText, istUnfertig } = require('../src/sorter');
 
 test('Abrechnung wird erkannt', () => {
   assert.strictEqual(kategorie('Gehaltsabrechnung_11_2026.pdf'), 'Abrechnungen');
@@ -50,4 +50,26 @@ test('Freier Name bei doppelten Dateien', () => {
 test('Kurze Wörter lösen keinen falschen Treffer aus', () => {
   assert.strictEqual(kategorie('Gesamt.pdf'), 'Weitere PDFs');
   assert.strictEqual(kategorie('Bau_Plan.pdf'), 'Weitere PDFs');
+});
+
+test('Monat und Jahr aus dem Dateinamen', () => {
+  assert.deepStrictEqual(datumAusName('Abrechnungen AN ohne 0 Korrekturen_September_2026.pdf'), { jahr: 2026, monat: 8 });
+  assert.deepStrictEqual(datumAusName('Abrechnung_09_2026.pdf'), { jahr: 2026, monat: 8 });
+  assert.deepStrictEqual(datumAusName('Lohn 2025-03.pdf'), { jahr: 2025, monat: 2 });
+  assert.deepStrictEqual(datumAusName('Abrechnung März 2025.pdf'), { jahr: 2025, monat: 2 });
+  assert.deepStrictEqual(datumAusName('Rechnung_Mai-2024.pdf'), { jahr: 2024, monat: 4 });
+});
+
+test('Ohne Jahr oder bei unsicheren Namen wird nichts erraten', () => {
+  assert.strictEqual(datumAusName('Abrechnung September.pdf'), null);
+  assert.strictEqual(datumAusName('email_2026.pdf'), null);
+  assert.strictEqual(datumAusName('Rechnung 4711.pdf'), null);
+  assert.strictEqual(datumAusName('scan_13_2026.pdf'), null);
+  assert.strictEqual(datumAusName('doc_2087_05.pdf'), null);
+});
+
+test('Zielweg nimmt den Monat aus dem Namen, sonst das Dateidatum', () => {
+  const dez = new Date(2026, 11, 12).getTime();
+  assert.deepStrictEqual(zielWeg('Abrechnung_September_2026.pdf', dez), ['Abrechnungen', '2026', 'September']);
+  assert.deepStrictEqual(zielWeg('Abrechnung.pdf', dez), ['Abrechnungen', '2026', 'Dezember']);
 });
