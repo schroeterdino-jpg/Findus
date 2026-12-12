@@ -138,6 +138,14 @@ function indexSchreiben(idx) {
 // Liest die erste Seite einer PDF: erkennt Art und Monat und merkt sich die ersten Zeilen als Titel.
 // Gibt null zurück, wenn auch die Texterkennung nichts findet.
 let letzterPdfFehlerText = '';
+let statusRueckruf = null;
+function status(text) {
+  try {
+    if (statusRueckruf) statusRueckruf(text);
+  } catch (e) {
+    // nur Anzeige
+  }
+}
 export function letzterPdfFehler() {
   return letzterPdfFehlerText;
 }
@@ -154,8 +162,10 @@ function mitZeitlimit(versprechen, sekunden, text) {
 async function textPerErkennung(datei) {
   let bild = null;
   try {
+    status(`Mache Bild von Seite 1: ${datei.name}`);
     const seite = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), 0, { quality: 90, maxWidth: 1600, maxHeight: 2400 }), 30, 'Seite als Bild machen dauerte zu lange');
     bild = seite.uri;
+    status(`Erkenne Text im Bild: ${datei.name}`);
     const bloecke = await mitZeitlimit(extractTextFromImage(bild.replace('file://', '')), 30, 'Texterkennung dauerte zu lange');
     return (bloecke || []).join('\n');
   } catch (e) {
@@ -171,6 +181,7 @@ async function textPerErkennung(datei) {
 }
 
 async function pdfInhalt(datei) {
+  status(`Lese: ${datei.name}`);
   if (endung(datei.name) !== 'pdf') return null;
   try {
     if (!pdfLesenMoeglich()) {
@@ -179,7 +190,8 @@ async function pdfInhalt(datei) {
     }
     // Das PDF-Modul öffnet den Pfad wörtlich: "Weitere%20PDFs" muss "Weitere PDFs" heißen.
     // Sehr große PDFs nicht ganz einlesen (Speicher), die Texterkennung auf der ersten Seite geht trotzdem.
-    let text = datei.size > MAX_PDF_BYTES ? '' : await extractTextFromPage(entschluesseln(datei.uri), 1);
+    let text = datei.size > MAX_PDF_BYTES ? '' : await mitZeitlimit(extractTextFromPage(entschluesseln(datei.uri), 1), 30, 'PDF-Text lesen dauerte zu lange');
+    status(`Kein Text, versuche Texterkennung: ${datei.name}`);
     if (!text || text.trim().length < 20) text = await textPerErkennung(datei);
     if (!text || text.trim().length < 20) {
       letzterPdfFehlerText = `Kein Text erkannt in ${datei.name}`;
@@ -246,7 +258,8 @@ function dateienIn(dir, liste) {
 // Sortiert alle passenden Dateien aus Downloads in den Findus-Ordner (mit sinnvollem Namen, wenn der alte
 // nichtssagend ist) und schaut danach alte PDFs im Findus-Ordner einmal an.
 // Gibt zurück, was verschoben wurde und was nicht geklappt hat.
-export async function aufraeumen() {
+export async function aufraeumen(rueckruf) {
+  statusRueckruf = rueckruf || null;
   const verschoben = [];
   let fehler = 0;
   letzterPdfFehlerText = '';
@@ -337,8 +350,11 @@ export async function aufraeumen() {
     }
   } catch (e) {
     fehlerMerken(e);
+    fehlerGemerkt = fehlerGemerkt || `Nachsortieren: ${String(e?.message || e)}`;
   }
 
+  status('');
+  statusRueckruf = null;
   indexSchreiben(idx);
   if (verschoben.length > 0) {
     verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
