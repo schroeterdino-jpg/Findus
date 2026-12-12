@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { datumAusName, kategorie, zielWeg, freierName, ortText, istUnfertig } = require('../src/sorter');
+const { anzeigeTitel, datumAusName, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig } = require('../src/sorter');
 
 test('Abrechnung wird erkannt', () => {
   assert.strictEqual(kategorie('Gehaltsabrechnung_11_2026.pdf'), 'Abrechnungen');
@@ -72,4 +72,27 @@ test('Zielweg nimmt den Monat aus dem Namen, sonst das Dateidatum', () => {
   const dez = new Date(2026, 11, 12).getTime();
   assert.deepStrictEqual(zielWeg('Abrechnung_September_2026.pdf', dez), ['Abrechnungen', '2026', 'September']);
   assert.deepStrictEqual(zielWeg('Abrechnung.pdf', dez), ['Abrechnungen', '2026', 'Dezember']);
+});
+
+test('Zielweg mit Inhalt: Nummern-PDF wird nach dem Text einsortiert', () => {
+  const dez = new Date(2026, 11, 12).getTime();
+  const inhalt = { art: { kategorie: 'Abrechnungen', titel: 'Gehaltsabrechnung' }, datum: { jahr: 2026, monat: 8 } };
+  assert.deepStrictEqual(zielWegMitInhalt('84736251.pdf', dez, inhalt), ['Abrechnungen', '2026', 'September']);
+  assert.strictEqual(anzeigeTitel(inhalt, ['Abrechnungen', '2026', 'September']), 'Gehaltsabrechnung, September 2026');
+});
+
+test('Zielweg mit Inhalt: Dateiname gewinnt, Inhalt ergänzt das Datum', () => {
+  const dez = new Date(2026, 11, 12).getTime();
+  const inhalt = { art: { kategorie: 'Rechnungen', titel: 'Rechnung' }, datum: { jahr: 2026, monat: 10 } };
+  // Name sagt "Abrechnung": bleibt Abrechnung, Monat kommt aus dem Text
+  assert.deepStrictEqual(zielWegMitInhalt('Abrechnung.pdf', dez, inhalt), ['Abrechnungen', '2026', 'November']);
+  // Monat im Namen gewinnt vor dem Text
+  assert.deepStrictEqual(zielWegMitInhalt('Abrechnung_Mai_2026.pdf', dez, inhalt), ['Abrechnungen', '2026', 'Mai']);
+});
+
+test('Zielweg mit Inhalt: ohne Inhalt wie vorher', () => {
+  const dez = new Date(2026, 11, 12).getTime();
+  assert.deepStrictEqual(zielWegMitInhalt('84736251.pdf', dez, null), ['Weitere PDFs', '2026', 'Dezember']);
+  assert.strictEqual(zielWegMitInhalt('film.mp4', dez, null), null);
+  assert.strictEqual(anzeigeTitel(null, ['a', 'b', 'c']), null);
 });
