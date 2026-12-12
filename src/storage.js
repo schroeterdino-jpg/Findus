@@ -4,7 +4,7 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { extractTextFromPage, isAvailable as pdfLesenMoeglich } from 'expo-pdf-text-extract';
-import { nurAnsehen, ortText, anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
+import { vorschauArt, nurAnsehen, ortText, anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
 import { extractTextFromImage } from 'expo-text-extractor';
 import PdfThumbnail from 'react-native-pdf-thumbnail';
 import { artAusText, datumAusText, textTitel } from './inhalt';
@@ -618,6 +618,28 @@ export function leerenOrdnerLoeschen(uri) {
   dateienMitWeg(dir, [], test);
   if (test.length > 0) throw new Error('In dem Ordner liegt doch noch eine Datei. Er wird nicht gelöscht.');
   dir.delete();
+}
+
+// ---------- Vorschaubilder ----------
+
+const vorschauMerker = new Map();
+
+// Gibt die Adresse eines kleinen Vorschaubilds zurück (oder null, wenn es keins gibt).
+export async function vorschauBild(uri, name) {
+  const art = vorschauArt(name);
+  if (!art) return null;
+  if (art === 'bild') return uri;
+  if (vorschauMerker.has(uri)) return vorschauMerker.get(uri);
+  try {
+    const f = new File(uri);
+    if (f.size > MAX_PDF_BYTES || f.size === 0) throw new Error('zu groß oder leer');
+    const b = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(uri).replace('file://', ''), 0, { quality: 60, maxWidth: 300, maxHeight: 400 }), 15, 'Vorschau dauerte zu lange');
+    vorschauMerker.set(uri, b.uri);
+    return b.uri;
+  } catch (e) {
+    vorschauMerker.set(uri, null);
+    return null;
+  }
 }
 
 // ---------- Öffnen und Senden ----------

@@ -1,13 +1,13 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, leereOrdner, leerenOrdnerLoeschen, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, leereOrdner, leerenOrdnerLoeschen, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, vorschauBild, zugriffOk,
 } from './src/storage';
-import { aufraeumVorschlaege, datumUhrzeitText, kategorie, ortText } from './src/sorter';
+import { aufraeumVorschlaege, datumUhrzeitText, endung, kategorie, ortText } from './src/sorter';
 
 const PAKET = 'com.schroeterdino.findus';
 const FARBE = {
@@ -46,6 +46,26 @@ function basisName(name) {
   return i > 0 ? name.slice(0, i) : name;
 }
 
+function Vorschau({ datei }) {
+  const [bild, setBild] = useState(null);
+  const [kaputt, setKaputt] = useState(false);
+  useEffect(() => {
+    let weg = false;
+    setBild(null);
+    setKaputt(false);
+    vorschauBild(datei.uri, datei.name).then((b) => { if (!weg) setBild(b); }).catch(() => {});
+    return () => { weg = true; };
+  }, [datei.uri, datei.name]);
+  if (bild && !kaputt) {
+    return <Image source={{ uri: bild }} style={s.vorschau} resizeMode="cover" resizeMethod="resize" onError={() => setKaputt(true)} />;
+  }
+  return (
+    <View style={[s.vorschau, s.vorschauLeer]}>
+      <Text style={s.vorschauText} numberOfLines={1} adjustsFontSizeToFit>{(endung(datei.name) || 'Datei').toUpperCase()}</Text>
+    </View>
+  );
+}
+
 function DateiKarte({ datei, onGeloescht }) {
   const [aendern, setAendern] = useState(false);
   const [neuerName, setNeuerName] = useState('');
@@ -82,6 +102,9 @@ function DateiKarte({ datei, onGeloescht }) {
   };
   return (
     <View style={s.karte}>
+      <View style={{ flexDirection: 'row', alignItems: 'flex-start' }}>
+        <Vorschau datei={datei} />
+        <View style={{ flex: 1, marginLeft: 12 }}>
       {datei.titel ? <Text style={s.dateiName}>{datei.titel}</Text> : null}
       <Text style={datei.titel ? s.dateiKlein : s.dateiName}>{datei.name}</Text>
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
@@ -89,6 +112,8 @@ function DateiKarte({ datei, onGeloescht }) {
       {datei.grund ? <Text style={s.grund}>{datei.grund}</Text> : null}
       {datei.vorherOrt ? <Text style={s.dateiKlein}>Vorher lag die Datei in: {datei.vorherOrt}</Text> : null}
       {datei.original ? <Text style={s.dateiKlein}>Vorher hieß die Datei: {datei.original}</Text> : null}
+        </View>
+      </View>
       <View style={s.zeile}>
         <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
           <Text style={s.kleinText}>Öffnen</Text>
@@ -461,6 +486,9 @@ const s = StyleSheet.create({
   karte: { backgroundColor: FARBE.karte, borderRadius: 18, padding: 18, marginTop: 14, borderWidth: 1, borderColor: FARBE.rand },
   dateiName: { fontSize: 22, fontWeight: '700', color: FARBE.text },
   dateiKlein: { fontSize: 16, color: FARBE.grau, marginTop: 4 },
+  vorschau: { width: 84, height: 112, borderRadius: 10, backgroundColor: '#E8EDF5' },
+  vorschauLeer: { alignItems: 'center', justifyContent: 'center', padding: 6 },
+  vorschauText: { fontSize: 22, fontWeight: '800', color: FARBE.grau },
   ort: { fontSize: 18, color: FARBE.grau, marginTop: 6 },
   zeile: { flexDirection: 'row', gap: 12, marginTop: 14 },
   klein: { backgroundColor: FARBE.blau, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
