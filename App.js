@@ -76,6 +76,7 @@ function Liste({ daten, leer }) {
 export default function App() {
   const [seite, setSeite] = useState('laedt');
   const [meldung, setMeldung] = useState(null);
+  const [statusText, setStatusText] = useState('');
   const [neu, setNeu] = useState([]);
   const [dateien, setDateien] = useState([]);
   const [kat, setKat] = useState(null);
@@ -98,7 +99,7 @@ export default function App() {
         return;
       }
       setSeite((alt) => (alt === 'laedt' || alt === 'erlaubnis' ? 'start' : alt));
-      const { verschoben, fehler, pdfFehler } = await aufraeumen();
+      const { verschoben, fehler, pdfFehler } = await aufraeumen(setStatusText);
       if (verschoben.length > 0) setMeldung(`${verschoben.length} neue ${verschoben.length === 1 ? 'Datei' : 'Dateien'} sortiert.`);
       else if (fehler > 0) setMeldung('Manche Dateien konnten nicht sortiert werden.');
       setFehlerText(fehler > 0 ? letzterFehler() : pdfFehler ? `PDF lesen: ${pdfFehler}` : '');
@@ -106,6 +107,7 @@ export default function App() {
     } catch (e) {
       setMeldung('Beim Sortieren ist etwas schiefgegangen.');
     } finally {
+      setStatusText('');
       laeuft.current = false;
     }
   }, [neuLaden]);
@@ -157,6 +159,7 @@ export default function App() {
             <Text style={s.meldungUnter}>Tippe hier, um zu sehen, wo sie liegen.</Text>
           </Pressable>
         ) : null}
+        {statusText ? <Text style={s.technik}>Gerade: {statusText}</Text> : null}
         {fehlerText ? <Text style={s.technik}>Technische Meldung: {fehlerText}</Text> : null}
         <GrosserKnopf titel="Neu hinzugekommen" unter="Das Neueste zuerst" onPress={() => { neuLaden(); setSeite('neu'); }} />
         <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
