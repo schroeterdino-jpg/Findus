@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Alert, AppState, BackHandler, FlatList, Pressable, StyleSheet, Text, TextInput, View,
+  Alert, AppState, BackHandler, FlatList, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
@@ -279,7 +279,7 @@ export default function App() {
     );
   } else if (seite === 'start') {
     inhalt = (
-      <View>
+      <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
         <Kopf titel="Findus" />
         {meldung ? (
           <Pressable style={s.meldung} onPress={() => { setMeldung(null); setSeite('neu'); }}>
@@ -295,7 +295,7 @@ export default function App() {
         <GrosserKnopf titel="Alle Ordner" unter="Auch deine eigenen Ordner" onPress={() => { ordnerLaden(); setSeite('ordnerliste'); }} />
         <GrosserKnopf titel="Aufräum-Vorschläge" unter="Leere und alte Dateien" onPress={() => { neuLaden(); setSeite('vorschlaege'); }} />
         <GrosserKnopf titel="Jetzt aufräumen" helle onPress={pruefenUndAufraeumen} />
-      </View>
+      </ScrollView>
     );
   } else if (seite === 'neu') {
     inhalt = (
