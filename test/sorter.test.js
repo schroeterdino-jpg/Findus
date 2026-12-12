@@ -141,3 +141,15 @@ test('Tag und Uhrzeit für die Anzeige', () => {
   assert.strictEqual(datumUhrzeitText(new Date(2026, 0, 5, 7, 5).getTime()), 'Mo 05.01.2026, 07:05 Uhr');
   assert.strictEqual(datumUhrzeitText(NaN), '');
 });
+
+test('Aufräum-Vorschläge: leer und alt, leere zuerst', () => {
+  const { aufraeumVorschlaege } = require('../src/sorter');
+  const jetzt = Date.UTC(2026, 11, 12);
+  const tag = 24 * 3600 * 1000;
+  const liste = aufraeumVorschlaege([
+    { name: 'neu.pdf', groesse: 100, zeit: jetzt - tag },
+    { name: 'alt.pdf', groesse: 100, zeit: jetzt - 400 * tag },
+    { name: 'leer.pdf', groesse: 0, zeit: jetzt - tag },
+  ], jetzt);
+  assert.deepEqual(liste.map((d) => d.name), ['leer.pdf', 'alt.pdf']);
+});
