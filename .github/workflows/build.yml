@@ -47,6 +47,12 @@ jobs:
           d.expo.version = '1.0.' + process.env.GITHUB_RUN_NUMBER;
           fs.writeFileSync('app.json', JSON.stringify(d, null, 2));
           "
+      - name: Texterkennung fest einbauen (kein Nachladen über Google Play nötig)
+        run: |
+          f=node_modules/expo-text-extractor/android/build.gradle
+          grep -q "play-services-mlkit-text-recognition:19.0.1" "$f"
+          sed -i "s#com.google.android.gms:play-services-mlkit-text-recognition:19.0.1#com.google.mlkit:text-recognition:16.0.1#" "$f"
+          grep -n "mlkit" "$f"
       - run: npx expo prebuild --platform android --no-install
       - name: Regeln für den PDF-Leser ergänzen
         run: |
