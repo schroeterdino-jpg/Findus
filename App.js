@@ -412,7 +412,7 @@ export default function App() {
         <Liste
           onGeloescht={() => { neuLaden(); leereLaden(); }}
           daten={aufraeumVorschlaege(dateien, Date.now())}
-          kopf={leereListe.map((o) => <OrdnerKarte key={o.uri} ordner={o} onGeloescht={leereLaden} />)}
+          kopf={<View>{leereListe.map((o) => <OrdnerKarte key={o.uri} ordner={o} onGeloescht={leereLaden} />)}</View>}
           leer={leereListe.length ? 'Keine leeren oder alten Dateien.' : 'Alles in Ordnung. Es gibt nichts zum Löschen.'}
         />
       </View>
