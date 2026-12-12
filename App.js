@@ -48,6 +48,7 @@ function DateiKarte({ datei }) {
       {datei.titel ? <Text style={s.dateiName}>{datei.titel}</Text> : null}
       <Text style={datei.titel ? s.dateiKlein : s.dateiName}>{datei.name}</Text>
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
+      {datei.original ? <Text style={s.dateiKlein}>Vorher hieß die Datei: {datei.original}</Text> : null}
       <View style={s.zeile}>
         <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
           <Text style={s.kleinText}>Öffnen</Text>

@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { artAusText, datumAusText } = require('../src/inhalt');
+const { artAusText, datumAusText, textTitel } = require('../src/inhalt');
 
 const ABRECHNUNG = `Entgeltabrechnung
 Abrechnungsmonat: September 2026
@@ -45,4 +45,24 @@ test('Monat aus dem Rechnungsdatum', () => {
 test('Kein Datum im Text', () => {
   assert.strictEqual(datumAusText('Liebe Oma, danke für alles'), null);
   assert.strictEqual(datumAusText(''), null);
+});
+
+const ANLEITUNG = `CarPal
+Quick User Guide
+Full System Diagnosis
+Thank you for purchasing the TOPDON CarPal. This quick user guide will walk you through the basic setup.
+Download & Install the APP
+Please go to the App Store or Google Play and search for the CarPal`;
+
+test('Anleitung wird erkannt', () => {
+  assert.deepStrictEqual(artAusText(ANLEITUNG), { kategorie: 'Anleitungen', titel: 'Anleitung' });
+  assert.strictEqual(artAusText('Bedienungsanleitung für den Toaster. Sicherheitshinweise beachten.').kategorie, 'Anleitungen');
+});
+
+test('Titel aus den ersten Zeilen', () => {
+  assert.strictEqual(textTitel(ANLEITUNG), 'CarPal - Quick User Guide');
+  assert.strictEqual(textTitel('12\n34\n\n  \nBrief an Oma\nLiebe Oma'), 'Brief an Oma - Liebe Oma');
+  assert.strictEqual(textTitel('123 456\n--'), null);
+  assert.strictEqual(textTitel(''), null);
+  assert.ok(textTitel('a'.repeat(5) + ' ' + 'b'.repeat(200)).length <= 100);
 });

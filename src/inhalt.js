@@ -31,6 +31,12 @@ const ARTEN = [
     schwach: ['widerspruch', 'bescheinigung', 'antrag', 'behörde', 'amt'],
   },
   {
+    kategorie: 'Anleitungen',
+    titel: 'Anleitung',
+    stark: ['bedienungsanleitung', 'user guide', 'user manual', 'quick start', 'kurzanleitung', 'gebrauchsanweisung', 'installationsanleitung', 'benutzerhandbuch', 'handbuch', 'instruction manual', "owner's manual", 'montageanleitung'],
+    schwach: ['anleitung', 'manual', 'warranty', 'garantie', 'sicherheitshinweise', 'safety instructions', 'troubleshooting', 'warning'],
+  },
+  {
     kategorie: 'Gesundheit',
     titel: 'Arztunterlagen',
     stark: ['arbeitsunfähigkeitsbescheinigung', 'krankschreibung', 'arztbrief', 'befundbericht', 'diagnose', 'rezept'],
@@ -107,4 +113,22 @@ function datumAusText(text) {
   return datumAusName(klein.slice(0, 2000));
 }
 
-module.exports = { artAusText, datumAusText };
+// Macht aus den ersten Zeilen des Textes einen kurzen Titel, zum Beispiel "CarPal - Quick User Guide".
+// Wird gebraucht, wenn die Art nicht erkannt wurde.
+function textTitel(text) {
+  if (!text) return null;
+  const zeilen = text
+    .split(/\r?\n/)
+    .map((z) => z.replace(/\s+/g, ' ').trim())
+    .filter((z) => z.length >= 3 && /[a-zäöüß]{3}/i.test(z));
+  const genommen = [];
+  for (const z of zeilen) {
+    if (genommen.length >= 2) break;
+    const kurz = z.slice(0, 45).trim();
+    if (!genommen.includes(kurz)) genommen.push(kurz);
+  }
+  const titel = genommen.join(' - ').trim();
+  return titel.length >= 3 ? titel : null;
+}
+
+module.exports = { artAusText, datumAusText, textTitel };

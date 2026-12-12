@@ -103,10 +103,35 @@ function zielWegMitInhalt(name, aenderungsZeit, inhalt) {
 }
 
 // Verständlicher Titel für die Anzeige, zum Beispiel "Gehaltsabrechnung, September 2026".
-// Gibt null zurück, wenn der Inhalt nichts Eindeutiges hergibt.
+// Bei Anleitungen oder unbekannten PDFs sind es die ersten Zeilen der PDF.
+// Gibt null zurück, wenn der Inhalt nichts hergibt.
 function anzeigeTitel(inhalt, weg) {
-  if (!inhalt || !inhalt.art || !weg) return null;
-  return `${inhalt.art.titel}, ${weg[2]} ${weg[1]}`;
+  if (!inhalt) return null;
+  if (inhalt.art && inhalt.art.kategorie !== 'Anleitungen' && weg) return `${inhalt.art.titel}, ${weg[2]} ${weg[1]}`;
+  return inhalt.textTitel || (inhalt.art ? inhalt.art.titel : null) || null;
+}
+
+// Ist der Dateiname nichtssagend, zum Beispiel "08fed0dab391ce54.pdf" oder "scan_0001.pdf"?
+function nameSchlecht(name) {
+  const i = name.lastIndexOf('.');
+  const basis = (i < 0 ? name : name.slice(0, i)).toLowerCase();
+  const buchstaben = (basis.match(/[a-zäöüß]/g) || []).length;
+  if (/^(?=.*[0-9])[0-9a-f]{6,}$/.test(basis.replace(/[\s_-]/g, ''))) return true; // nur Zahlen und a-f
+  if (/^(doc|scan|download|file|img|image|document|dokument|bild|pdf|unbenannt|untitled)[\s_-]*[0-9a-f]*$/.test(basis)) return true;
+  return buchstaben < 3;
+}
+
+// Macht aus einem Titel einen gültigen Dateinamen, zum Beispiel "Gehaltsabrechnung September 2026.pdf".
+function dateinameFuer(titel, ext) {
+  let n = String(titel || '')
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, ' ')
+    .replace(/[,;]/g, '')
+    .replace(/\s*[–—]\s*/g, ' - ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (n.length > 80) n = n.slice(0, 80).trim();
+  if (!n) return null;
+  return ext ? `${n}.${ext}` : n;
 }
 
 // Gibt einen freien Dateinamen zurück, wenn es den Namen am Ziel schon gibt.
@@ -125,4 +150,4 @@ function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, anzeigeTitel, datumAusName, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+module.exports = { MONATE, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
