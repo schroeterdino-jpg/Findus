@@ -98,10 +98,10 @@ export default function App() {
         return;
       }
       setSeite((alt) => (alt === 'laedt' || alt === 'erlaubnis' ? 'start' : alt));
-      const { verschoben, fehler } = await aufraeumen();
+      const { verschoben, fehler, pdfFehler } = await aufraeumen();
       if (verschoben.length > 0) setMeldung(`${verschoben.length} neue ${verschoben.length === 1 ? 'Datei' : 'Dateien'} sortiert.`);
       else if (fehler > 0) setMeldung('Manche Dateien konnten nicht sortiert werden.');
-      setFehlerText(fehler > 0 ? letzterFehler() : '');
+      setFehlerText(fehler > 0 ? letzterFehler() : pdfFehler ? `PDF lesen: ${pdfFehler}` : '');
       neuLaden();
     } catch (e) {
       setMeldung('Beim Sortieren ist etwas schiefgegangen.');

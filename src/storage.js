@@ -16,7 +16,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 2; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 3; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -135,15 +135,26 @@ function indexSchreiben(idx) {
 
 // Liest die erste Seite einer PDF: erkennt Art und Monat und merkt sich die ersten Zeilen als Titel.
 // Gibt null zurück, wenn kein brauchbarer Text drinsteht (zum Beispiel bei gescannten PDFs).
+let letzterPdfFehlerText = '';
+export function letzterPdfFehler() {
+  return letzterPdfFehlerText;
+}
+
 async function pdfInhalt(datei) {
   if (endung(datei.name) !== 'pdf') return null;
   try {
-    if (!pdfLesenMoeglich() || datei.size > MAX_PDF_BYTES) return null;
-    const text = await extractTextFromPage(datei.uri, 1);
+    if (!pdfLesenMoeglich()) {
+      letzterPdfFehlerText = 'PDF-Leser ist nicht verfügbar';
+      return null;
+    }
+    if (datei.size > MAX_PDF_BYTES) return null;
+    // Das PDF-Modul öffnet den Pfad wörtlich: "Weitere%20PDFs" muss "Weitere PDFs" heißen.
+    const text = await extractTextFromPage(entschluesseln(datei.uri), 1);
     if (!text || text.trim().length < 20) return null;
     const art = artAusText(text);
     return { art, datum: art ? datumAusText(text) : null, textTitel: textTitel(text) };
   } catch (e) {
+    letzterPdfFehlerText = String(e?.message || e);
     return null;
   }
 }
@@ -204,6 +215,7 @@ function dateienIn(dir, liste) {
 export async function aufraeumen() {
   const verschoben = [];
   let fehler = 0;
+  letzterPdfFehlerText = '';
   const idx = indexLesen();
   const jetzt = Date.now();
 
@@ -289,7 +301,7 @@ export async function aufraeumen() {
   if (verschoben.length > 0) {
     verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
   }
-  return { verschoben, fehler };
+  return { verschoben, fehler, pdfFehler: letzterPdfFehlerText };
 }
 
 // ---------- Alle Dateien im Findus-Ordner ----------
