@@ -348,7 +348,7 @@ export async function aufraeumen(rueckruf) {
       if (titel) idx.titel[ziel.uri] = titel;
       if (ziel.name !== name) idx.original[ziel.uri] = name;
       idx.geprueft.push(ziel.uri);
-      verschoben.push({ id: `${jetzt}-${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, titel, original: ziel.name !== name ? name : null });
+      verschoben.push({ id: `${jetzt}-${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, dateiZeit: zeit, titel, original: ziel.name !== name ? name : null });
     } catch (e) {
       fehler += 1;
       fehlerMerken(e);
@@ -405,7 +405,7 @@ export async function aufraeumen(rueckruf) {
           if (name !== alterName) idx.original[uri] = alterName;
           idx.geprueft.push(uri);
           if (umziehen || name !== alterName) {
-            verschoben.push({ id: `${jetzt}-n${verschoben.length}-${name}`, name, weg, uri, zeit: jetzt, titel, original: name !== alterName ? alterName : null });
+            verschoben.push({ id: `${jetzt}-n${verschoben.length}-${name}`, name, weg, uri, zeit: jetzt, dateiZeit: zeitVon(datei), titel, original: name !== alterName ? alterName : null });
           }
         } catch (e) {
           fehler += 1;

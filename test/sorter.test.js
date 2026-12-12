@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, datumsName, freierName, ortText, istUnfertig } = require('../src/sorter');
+const { anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, datumsName, datumUhrzeitText, freierName, ortText, istUnfertig } = require('../src/sorter');
 
 test('Abrechnung wird erkannt', () => {
   assert.strictEqual(kategorie('Gehaltsabrechnung_11_2026.pdf'), 'Abrechnungen');
@@ -134,4 +134,10 @@ test('Weitere Arten und Namen aus dem Datum', () => {
   assert.strictEqual(datumsName('IMG_20261212_0927.jpg', t), 'Foto 2026-12-12 09.27.jpg');
   assert.strictEqual(datumsName('Urlaub am Strand.jpg', t), null);
   assert.strictEqual(datumsName('spiel.apk', t), null);
+});
+
+test('Tag und Uhrzeit für die Anzeige', () => {
+  assert.strictEqual(datumUhrzeitText(new Date(2026, 11, 12, 17, 30).getTime()), 'Sa 12.12.2026, 17:30 Uhr');
+  assert.strictEqual(datumUhrzeitText(new Date(2026, 0, 5, 7, 5).getTime()), 'Mo 05.01.2026, 07:05 Uhr');
+  assert.strictEqual(datumUhrzeitText(NaN), '');
 });

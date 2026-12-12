@@ -165,9 +165,18 @@ function freierName(name, vorhandene) {
   return `${basis} (${n})${ext}`;
 }
 
+// Tag und Uhrzeit für die Anzeige, zum Beispiel "Sa 12.12.2026, 17:30 Uhr".
+const WOCHENTAGE = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+function datumUhrzeitText(zeit) {
+  const d = new Date(zeit);
+  if (Number.isNaN(d.getTime())) return '';
+  const z = (n) => String(n).padStart(2, '0');
+  return `${WOCHENTAGE[d.getDay()]} ${z(d.getDate())}.${z(d.getMonth() + 1)}.${d.getFullYear()}, ${z(d.getHours())}:${z(d.getMinutes())} Uhr`;
+}
+
 // Text für die Anzeige: "Abrechnungen › 2026 › Dezember"
 function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+module.exports = { MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
