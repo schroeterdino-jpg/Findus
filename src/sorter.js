@@ -89,6 +89,26 @@ function zielWeg(name, aenderungsZeit) {
   return [kat, String(d.getFullYear()), MONATE[d.getMonth()]];
 }
 
+// Wie zielWeg, nutzt aber zusätzlich, was in der PDF steht.
+// inhalt = { art: { kategorie, titel } oder null, datum: { jahr, monat } oder null }
+// Regel: Ein eindeutiger Dateiname gewinnt vor dem Inhalt, der Inhalt gewinnt vor dem Datum der Datei.
+function zielWegMitInhalt(name, aenderungsZeit, inhalt) {
+  const katName = kategorie(name);
+  if (!katName) return null;
+  const kat = katName === 'Weitere PDFs' && inhalt && inhalt.art ? inhalt.art.kategorie : katName;
+  const datum = datumAusName(name) || (inhalt && inhalt.datum) || null;
+  if (datum) return [kat, String(datum.jahr), MONATE[datum.monat]];
+  const d = new Date(aenderungsZeit);
+  return [kat, String(d.getFullYear()), MONATE[d.getMonth()]];
+}
+
+// Verständlicher Titel für die Anzeige, zum Beispiel "Gehaltsabrechnung, September 2026".
+// Gibt null zurück, wenn der Inhalt nichts Eindeutiges hergibt.
+function anzeigeTitel(inhalt, weg) {
+  if (!inhalt || !inhalt.art || !weg) return null;
+  return `${inhalt.art.titel}, ${weg[2]} ${weg[1]}`;
+}
+
 // Gibt einen freien Dateinamen zurück, wenn es den Namen am Ziel schon gibt.
 function freierName(name, vorhandene) {
   if (!vorhandene.includes(name)) return name;
@@ -105,4 +125,4 @@ function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, datumAusName, kategorie, zielWeg, freierName, ortText, istUnfertig, endung };
+module.exports = { MONATE, anzeigeTitel, datumAusName, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };

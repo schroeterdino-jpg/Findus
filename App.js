@@ -45,7 +45,8 @@ function DateiKarte({ datei }) {
   const fehler = (e) => Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
   return (
     <View style={s.karte}>
-      <Text style={s.dateiName}>{datei.name}</Text>
+      {datei.titel ? <Text style={s.dateiName}>{datei.titel}</Text> : null}
+      <Text style={datei.titel ? s.dateiKlein : s.dateiName}>{datei.name}</Text>
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
       <View style={s.zeile}>
         <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
@@ -232,6 +233,7 @@ const s = StyleSheet.create({
   knopfUnter: { fontSize: 18, color: '#DCE7FA', marginTop: 4 },
   karte: { backgroundColor: FARBE.karte, borderRadius: 18, padding: 18, marginTop: 14, borderWidth: 1, borderColor: FARBE.rand },
   dateiName: { fontSize: 22, fontWeight: '700', color: FARBE.text },
+  dateiKlein: { fontSize: 16, color: FARBE.grau, marginTop: 4 },
   ort: { fontSize: 18, color: FARBE.grau, marginTop: 6 },
   zeile: { flexDirection: 'row', gap: 12, marginTop: 14 },
   klein: { backgroundColor: FARBE.blau, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
