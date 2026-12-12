@@ -48,6 +48,12 @@ jobs:
           fs.writeFileSync('app.json', JSON.stringify(d, null, 2));
           "
       - run: npx expo prebuild --platform android --no-install
+      - name: Regeln für den PDF-Leser ergänzen
+        run: |
+          # PDFBox nennt eine optionale Klasse für JPEG 2000, die nicht dabei ist: Warnung ignorieren.
+          # Die PDF-Klassen dürfen vom Verkleinerer nicht gekürzt werden.
+          printf '%s\n' '-dontwarn com.gemalto.jp2.**' '-keep class com.tom_roush.pdfbox.** { *; }' >> android/app/proguard-rules.pro
+          tail -3 android/app/proguard-rules.pro
       - name: APK bauen
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
