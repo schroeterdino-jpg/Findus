@@ -5,7 +5,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateiLoeschen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
 } from './src/storage';
 import { ortText } from './src/sorter';
 
@@ -41,8 +41,29 @@ function Kopf({ titel, zurueck }) {
   );
 }
 
-function DateiKarte({ datei }) {
+function DateiKarte({ datei, onGeloescht }) {
   const fehler = (e) => Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
+  const loeschen = () => {
+    Alert.alert(
+      'Datei löschen?',
+      `„${datei.titel || datei.name}“ wird endgültig gelöscht. Das lässt sich nicht rückgängig machen.`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Löschen',
+          style: 'destructive',
+          onPress: () => {
+            try {
+              dateiLoeschen(datei.uri);
+              if (onGeloescht) onGeloescht();
+            } catch (e) {
+              fehler(e);
+            }
+          },
+        },
+      ],
+    );
+  };
   return (
     <View style={s.karte}>
       {datei.titel ? <Text style={s.dateiName}>{datei.titel}</Text> : null}
@@ -57,16 +78,19 @@ function DateiKarte({ datei }) {
           <Text style={s.kleinText}>Senden</Text>
         </Pressable>
       </View>
+      <Pressable style={[s.klein, s.kleinRot, { marginTop: 8 }]} onPress={loeschen}>
+        <Text style={s.kleinText}>Löschen</Text>
+      </Pressable>
     </View>
   );
 }
 
-function Liste({ daten, leer }) {
+function Liste({ daten, leer, onGeloescht }) {
   return (
     <FlatList
       data={daten}
       keyExtractor={(d, i) => d.uri || String(i)}
-      renderItem={({ item }) => <DateiKarte datei={item} />}
+      renderItem={({ item }) => <DateiKarte datei={item} onGeloescht={onGeloescht} />}
       ListEmptyComponent={<Text style={s.leer}>{leer}</Text>}
       contentContainerStyle={{ paddingBottom: 40 }}
     />
@@ -184,7 +208,7 @@ export default function App() {
     inhalt = (
       <View style={{ flex: 1 }}>
         <Kopf titel="Neu hinzugekommen" zurueck={zurStart} />
-        <Liste daten={neu.map((n) => ({ ...n }))} leer="Noch nichts sortiert. Lade eine Datei herunter und tippe auf „Jetzt aufräumen“." />
+        <Liste onGeloescht={neuLaden} daten={neu.map((n) => ({ ...n }))} leer="Noch nichts sortiert. Lade eine Datei herunter und tippe auf „Jetzt aufräumen“." />
       </View>
     );
   } else if (seite === 'dateien') {
@@ -205,7 +229,7 @@ export default function App() {
     inhalt = (
       <View style={{ flex: 1 }}>
         <Kopf titel={kat} zurueck={() => setSeite('dateien')} />
-        <Liste daten={dateien.filter((d) => d.weg[0] === kat)} leer="Hier ist nichts." />
+        <Liste onGeloescht={neuLaden} daten={dateien.filter((d) => d.weg[0] === kat)} leer="Hier ist nichts." />
       </View>
     );
   } else if (seite === 'suche') {
@@ -222,7 +246,7 @@ export default function App() {
           placeholderTextColor={FARBE.grau}
           autoFocus
         />
-        <Liste daten={treffer} leer={wort ? 'Nichts gefunden.' : 'Tippe ein Wort ein. Mit dem Mikrofon auf der Tastatur kannst du auch sprechen.'} />
+        <Liste onGeloescht={neuLaden} daten={treffer} leer={wort ? 'Nichts gefunden.' : 'Tippe ein Wort ein. Mit dem Mikrofon auf der Tastatur kannst du auch sprechen.'} />
       </View>
     );
   }
@@ -256,6 +280,7 @@ const s = StyleSheet.create({
   zeile: { flexDirection: 'row', gap: 12, marginTop: 14 },
   klein: { backgroundColor: FARBE.blau, borderRadius: 14, paddingVertical: 16, alignItems: 'center' },
   kleinGruen: { backgroundColor: FARBE.gruen },
+  kleinRot: { backgroundColor: '#b3261e' },
   kleinText: { color: '#FFFFFF', fontSize: 22, fontWeight: '800' },
   leer: { fontSize: 20, color: FARBE.grau, marginTop: 30, lineHeight: 28 },
   text: { fontSize: 22, color: FARBE.text, lineHeight: 30, marginBottom: 12 },

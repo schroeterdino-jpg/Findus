@@ -503,6 +503,26 @@ export async function dateiSenden(uri, name) {
   await Sharing.shareAsync(kopie, { mimeType: mimeFuer(name), dialogTitle: 'Senden' });
 }
 
+// Löscht eine Datei endgültig und entfernt sie aus dem Verlauf und aus dem Merkzettel.
+export function dateiLoeschen(uri) {
+  const datei = new File(uri);
+  if (datei.exists) datei.delete();
+  try {
+    verlaufSchreiben(verlaufLesen().filter((e) => e.uri !== uri));
+  } catch (e) {
+    // Verlauf ist nur Komfort
+  }
+  try {
+    const idx = indexLesen();
+    delete idx.titel[uri];
+    delete idx.original[uri];
+    idx.geprueft = idx.geprueft.filter((u) => u !== uri);
+    indexSchreiben(idx);
+  } catch (e) {
+    // Merkzettel ist nur Komfort
+  }
+}
+
 // ---------- Erlaubnis ----------
 
 export async function erlaubnisSeiteOeffnen(paket) {
