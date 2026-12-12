@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig } = require('../src/sorter');
+const { anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, datumsName, freierName, ortText, istUnfertig } = require('../src/sorter');
 
 test('Abrechnung wird erkannt', () => {
   assert.strictEqual(kategorie('Gehaltsabrechnung_11_2026.pdf'), 'Abrechnungen');
@@ -25,8 +25,8 @@ test('Unbekannte PDFs, Bilder und Dokumente', () => {
 });
 
 test('Andere Dateien und unfertige Downloads bleiben liegen', () => {
-  assert.strictEqual(kategorie('spiel.apk'), null);
-  assert.strictEqual(kategorie('film.mp4'), null);
+  assert.strictEqual(kategorie('spiel.apk'), 'Programme');
+  assert.strictEqual(kategorie('film.mp4'), 'Videos');
   assert.strictEqual(kategorie('Rechnung.pdf.crdownload'), null);
   assert.strictEqual(kategorie('.pending-123-Rechnung.pdf'), null);
   assert.strictEqual(istUnfertig('x.tmp'), true);
@@ -37,7 +37,7 @@ test('Zielweg mit Jahr und Monat', () => {
   const weg = zielWeg('Rechnung.pdf', new Date(2026, 11, 12).getTime());
   assert.deepStrictEqual(weg, ['Rechnungen', '2026', 'Dezember']);
   assert.strictEqual(ortText(weg), 'Rechnungen › 2026 › Dezember');
-  assert.strictEqual(zielWeg('film.mp4', Date.now()), null);
+  assert.strictEqual(zielWeg('film.mp4', Date.now())[0], 'Videos');
 });
 
 test('Freier Name bei doppelten Dateien', () => {
@@ -93,7 +93,7 @@ test('Zielweg mit Inhalt: Dateiname gewinnt, Inhalt ergänzt das Datum', () => {
 test('Zielweg mit Inhalt: ohne Inhalt wie vorher', () => {
   const dez = new Date(2026, 11, 12).getTime();
   assert.deepStrictEqual(zielWegMitInhalt('84736251.pdf', dez, null), ['Weitere PDFs', '2026', 'Dezember']);
-  assert.strictEqual(zielWegMitInhalt('film.mp4', dez, null), null);
+  assert.strictEqual(zielWegMitInhalt('film.mp4', dez, null)[0], 'Videos');
   assert.strictEqual(anzeigeTitel(null, ['a', 'b', 'c']), null);
 });
 
@@ -122,4 +122,16 @@ test('Anzeigetitel bei Anleitung und unbekannter PDF', () => {
   assert.strictEqual(anzeigeTitel({ art: { kategorie: 'Anleitungen', titel: 'Anleitung' }, datum: null, textTitel: 'CarPal - Quick User Guide' }, weg), 'CarPal - Quick User Guide');
   assert.strictEqual(anzeigeTitel({ art: null, datum: null, textTitel: 'Brief an Oma' }, ['Weitere PDFs', '2026', 'Dezember']), 'Brief an Oma');
   assert.strictEqual(anzeigeTitel({ art: null, datum: null, textTitel: null }, weg), null);
+});
+
+test('Weitere Arten und Namen aus dem Datum', () => {
+  assert.strictEqual(kategorie('lied.mp3'), 'Musik');
+  assert.strictEqual(kategorie('alles.zip'), 'Archive');
+  assert.strictEqual(kategorie('seltsam.xyz'), 'Sonstiges');
+  assert.strictEqual(kategorie('ohne-endung'), null);
+  const t = new Date(2026, 11, 12, 9, 27).getTime();
+  assert.strictEqual(datumsName('1000012345.jpg', t), 'Foto 2026-12-12 09.27.jpg');
+  assert.strictEqual(datumsName('IMG_20261212_0927.jpg', t), 'Foto 2026-12-12 09.27.jpg');
+  assert.strictEqual(datumsName('Urlaub am Strand.jpg', t), null);
+  assert.strictEqual(datumsName('spiel.apk', t), null);
 });

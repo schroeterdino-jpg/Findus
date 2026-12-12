@@ -4,7 +4,7 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { extractTextFromPage, isAvailable as pdfLesenMoeglich } from 'expo-pdf-text-extract';
-import { anzeigeTitel, dateinameFuer, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
+import { anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
 import { artAusText, datumAusText, textTitel } from './inhalt';
 
 export const DOWNLOAD_URI = 'file:///storage/emulated/0/Download';
@@ -231,7 +231,7 @@ export async function aufraeumen() {
       const inhalt = await pdfInhalt(eintrag);
       const weg = zielWegMitInhalt(name, zeit, inhalt);
       const titel = anzeigeTitel(inhalt, weg);
-      const ziel = await einsortieren(eintrag, weg, wunschName(name, titel));
+      const ziel = await einsortieren(eintrag, weg, wunschName(name, titel) || datumsName(name, zeit));
       if (titel) idx.titel[ziel.uri] = titel;
       if (ziel.name !== name) idx.original[ziel.uri] = name;
       idx.geprueft.push(ziel.uri);
