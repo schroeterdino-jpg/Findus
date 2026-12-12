@@ -18,7 +18,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 4; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 5; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -169,9 +169,9 @@ async function pdfInhalt(datei) {
       letzterPdfFehlerText = 'PDF-Leser ist nicht verfügbar';
       return null;
     }
-    if (datei.size > MAX_PDF_BYTES) return null;
     // Das PDF-Modul öffnet den Pfad wörtlich: "Weitere%20PDFs" muss "Weitere PDFs" heißen.
-    let text = await extractTextFromPage(entschluesseln(datei.uri), 1);
+    // Sehr große PDFs nicht ganz einlesen (Speicher), die Texterkennung auf der ersten Seite geht trotzdem.
+    let text = datei.size > MAX_PDF_BYTES ? '' : await extractTextFromPage(entschluesseln(datei.uri), 1);
     if (!text || text.trim().length < 20) text = await textPerErkennung(datei);
     if (!text || text.trim().length < 20) {
       letzterPdfFehlerText = `Kein Text erkannt in ${datei.name}`;
@@ -242,6 +242,7 @@ export async function aufraeumen() {
   const verschoben = [];
   let fehler = 0;
   letzterPdfFehlerText = '';
+  let fehlerGemerkt = '';
   const idx = indexLesen();
   const jetzt = Date.now();
 
@@ -279,9 +280,16 @@ export async function aufraeumen() {
         if (geprueftJetzt >= MAX_NACHSORTIEREN) break;
         if (endung(datei.name) !== 'pdf' || idx.geprueft.includes(datei.uri)) continue;
         geprueftJetzt += 1;
-        idx.geprueft.push(datei.uri);
+        letzterPdfFehlerText = '';
         const inhalt = await pdfInhalt(datei);
-        if (!inhalt) continue;
+        const hatFehler = letzterPdfFehlerText !== '' && !letzterPdfFehlerText.startsWith('Kein Text');
+        if (!inhalt) {
+          // Bei einem Fehler später noch einmal versuchen, sonst nie wieder anschauen.
+          if (!hatFehler) idx.geprueft.push(datei.uri);
+          if (letzterPdfFehlerText) fehlerGemerkt = letzterPdfFehlerText;
+          continue;
+        }
+        idx.geprueft.push(datei.uri);
 
         const alterName = datei.name;
         const aktuell = entschluesseln(datei.uri.slice(FINDUS_URI.length + 1)).split('/').slice(0, -1);
@@ -327,7 +335,7 @@ export async function aufraeumen() {
   if (verschoben.length > 0) {
     verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
   }
-  return { verschoben, fehler, pdfFehler: letzterPdfFehlerText };
+  return { verschoben, fehler, pdfFehler: fehlerGemerkt || letzterPdfFehlerText };
 }
 
 // ---------- Alle Dateien im Findus-Ordner ----------
