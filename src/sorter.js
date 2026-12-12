@@ -210,4 +210,15 @@ function vorschauArt(name) {
   return null;
 }
 
-module.exports = { vorschauArt, nurAnsehen, aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+// Sucht ein Wort im gelesenen Text einer Datei. Gibt ein kurzes Stück Text um die Fundstelle zurück oder null.
+function textTreffer(text, wort) {
+  const w = String(wort || '').trim().toLowerCase();
+  if (!text || w.length < 2) return null;
+  const i = text.toLowerCase().indexOf(w);
+  if (i < 0) return null;
+  const von = Math.max(0, i - 30);
+  const bis = Math.min(text.length, i + w.length + 50);
+  return `${von > 0 ? '…' : ''}${text.slice(von, bis)}${bis < text.length ? '…' : ''}`;
+}
+
+module.exports = { textTreffer, vorschauArt, nurAnsehen, aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };

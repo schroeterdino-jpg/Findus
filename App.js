@@ -7,7 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, leereOrdner, leerenOrdnerLoeschen, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, vorschauBild, zugriffOk,
 } from './src/storage';
-import { aufraeumVorschlaege, datumUhrzeitText, endung, kategorie, ortText } from './src/sorter';
+import { aufraeumVorschlaege, datumUhrzeitText, endung, kategorie, ortText, textTreffer } from './src/sorter';
 
 const PAKET = 'com.schroeterdino.findus';
 const FARBE = {
@@ -110,6 +110,7 @@ function DateiKarte({ datei, onGeloescht }) {
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
       {datei.dateiZeit || datei.zeit ? <Text style={s.dateiKlein}>Datei vom: {datumUhrzeitText(datei.dateiZeit || datei.zeit)}</Text> : null}
       {datei.grund ? <Text style={s.grund}>{datei.grund}</Text> : null}
+      {datei.gefunden ? <Text style={s.gefunden}>Im Text gefunden: {datei.gefunden}</Text> : null}
       {datei.vorherOrt ? <Text style={s.dateiKlein}>Vorher lag die Datei in: {datei.vorherOrt}</Text> : null}
       {datei.original ? <Text style={s.dateiKlein}>Vorher hieß die Datei: {datei.original}</Text> : null}
         </View>
@@ -444,7 +445,15 @@ export default function App() {
     );
   } else if (seite === 'suche') {
     const wort = suche.trim().toLowerCase();
-    const treffer = wort ? dateien.filter((d) => d.name.toLowerCase().includes(wort) || d.weg[0].toLowerCase().includes(wort)) : [];
+    const treffer = wort
+      ? dateien
+        .map((d) => {
+          if (d.name.toLowerCase().includes(wort) || d.weg[0].toLowerCase().includes(wort)) return d;
+          const stelle = textTreffer(d.text, wort);
+          return stelle ? { ...d, gefunden: stelle } : null;
+        })
+        .filter(Boolean)
+      : [];
     inhalt = (
       <View style={{ flex: 1 }}>
         <Kopf titel="Suchen" zurueck={zurStart} />
@@ -452,7 +461,7 @@ export default function App() {
           style={s.eingabe}
           value={suche}
           onChangeText={setSuche}
-          placeholder="Zum Beispiel: Abrechnung"
+          placeholder="Name oder Wort aus dem Text"
           placeholderTextColor={FARBE.grau}
           autoFocus
         />
@@ -503,6 +512,7 @@ const s = StyleSheet.create({
   meldung: { backgroundColor: FARBE.gruenHell, borderRadius: 16, padding: 16, marginTop: 8, borderWidth: 2, borderColor: FARBE.gruen },
   meldungText: { fontSize: 22, fontWeight: '800', color: FARBE.gruen },
   meldungUnter: { fontSize: 18, color: FARBE.text, marginTop: 4 },
+  gefunden: { fontSize: 18, color: FARBE.gruen, marginTop: 4 },
   grund: { fontSize: 18, fontWeight: '700', color: '#B3261E', marginTop: 4 },
   eingabe: { backgroundColor: FARBE.karte, borderWidth: 2, borderColor: FARBE.blau, borderRadius: 14, fontSize: 24, paddingHorizontal: 16, paddingVertical: 14, color: FARBE.text, marginTop: 6 },
 });
