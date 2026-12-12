@@ -5,7 +5,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
 } from './src/storage';
 import { ortText } from './src/sorter';
 
@@ -77,6 +77,7 @@ export default function App() {
   const [seite, setSeite] = useState('laedt');
   const [meldung, setMeldung] = useState(null);
   const [statusText, setStatusText] = useState('');
+  const [listenFehler, setListenFehler] = useState('');
   const [neu, setNeu] = useState([]);
   const [dateien, setDateien] = useState([]);
   const [kat, setKat] = useState(null);
@@ -86,8 +87,18 @@ export default function App() {
   const laeuft = useRef(false);
 
   const neuLaden = useCallback(() => {
-    setNeu(verlaufLesen());
-    setDateien(alleDateien());
+    try {
+      setNeu(verlaufLesen());
+    } catch (e) {
+      setListenFehler(`Verlauf: ${String(e?.message || e)}`);
+    }
+    try {
+      const liste = alleDateien();
+      setDateien(liste);
+      setListenFehler(letzterListenFehler() || (liste.length === 0 ? 'Die Liste ist leer' : ''));
+    } catch (e) {
+      setListenFehler(`Liste: ${String(e?.message || e)}`);
+    }
   }, []);
 
   const pruefenUndAufraeumen = useCallback(async () => {
@@ -184,6 +195,7 @@ export default function App() {
       <View style={{ flex: 1 }}>
         <Kopf titel="Meine Dateien" zurueck={zurStart} />
         {kategorien.length === 0 ? <Text style={s.leer}>Hier ist noch nichts. Tippe auf der Startseite auf „Jetzt aufräumen“.</Text> : null}
+        {listenFehler && kategorien.length === 0 ? <Text style={s.technik}>Technische Meldung: {listenFehler}</Text> : null}
         {kategorien.map((k) => (
           <GrosserKnopf key={k} titel={k} unter={`${zaehler[k]} ${zaehler[k] === 1 ? 'Datei' : 'Dateien'}`} onPress={() => { setKat(k); setSeite('ordner'); }} />
         ))}
