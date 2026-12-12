@@ -61,7 +61,11 @@ jobs:
           alt = 'val inputImage = InputImage.fromFilePath(context, uri)'
           neu = 'val bitmap = android.graphics.BitmapFactory.decodeFile(uri.path) ?: throw Exception("Bild nicht lesbar")\n        val inputImage = InputImage.fromBitmap(bitmap, 0)'
           assert alt in s
-          open(p, 'w', encoding='utf-8').write(s.replace(alt, neu))
+          s = s.replace(alt, neu)
+          alt2 = 'promise.reject(CodedException("err", error))'
+          assert alt2 in s
+          s = s.replace(alt2, 'promise.reject(CodedException("OCR " + error.javaClass.name + ": " + error.message))')
+          open(p, 'w', encoding='utf-8').write(s)
           PY
           grep -n "fromBitmap" node_modules/expo-text-extractor/android/src/main/java/expo/modules/textextractor/ExpoTextExtractorModule.kt
       - run: npx expo prebuild --platform android --no-install
@@ -70,7 +74,9 @@ jobs:
           # PDFBox nennt eine optionale Klasse für JPEG 2000, die nicht dabei ist: Warnung ignorieren.
           # Die PDF-Klassen dürfen vom Verkleinerer nicht gekürzt werden.
           printf '%s\n' '-dontwarn com.gemalto.jp2.**' '-keep class com.tom_roush.pdfbox.** { *; }' >> android/app/proguard-rules.pro
-          tail -3 android/app/proguard-rules.pro
+          # Die Texterkennung (ML Kit) findet ihre Bausteine über Namen. Der Verkleinerer darf sie nicht umbenennen oder entfernen.
+          printf '%s\n' '-keep class com.google.mlkit.** { *; }' '-keep class com.google.android.gms.internal.mlkit_vision_text_common.** { *; }' '-keep class com.google.android.gms.internal.mlkit_vision_text_bundled_common.** { *; }' '-keep class com.google.android.gms.internal.mlkit_vision_common.** { *; }' '-keep class com.google.android.gms.internal.mlkit_common.** { *; }' '-keep class com.google.firebase.components.** { *; }' '-dontwarn com.google.mlkit.**' >> android/app/proguard-rules.pro
+          tail -9 android/app/proguard-rules.pro
       - name: APK bauen
         working-directory: android
         run: ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --no-daemon
