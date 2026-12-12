@@ -5,6 +5,8 @@ import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { extractTextFromPage, isAvailable as pdfLesenMoeglich } from 'expo-pdf-text-extract';
 import { anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
+import { extractTextFromImage } from 'expo-text-extractor';
+import PdfThumbnail from 'react-native-pdf-thumbnail';
 import { artAusText, datumAusText, textTitel } from './inhalt';
 
 export const DOWNLOAD_URI = 'file:///storage/emulated/0/Download';
@@ -16,7 +18,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 3; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 4; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -134,10 +136,30 @@ function indexSchreiben(idx) {
 // ---------- PDF lesen ----------
 
 // Liest die erste Seite einer PDF: erkennt Art und Monat und merkt sich die ersten Zeilen als Titel.
-// Gibt null zurück, wenn kein brauchbarer Text drinsteht (zum Beispiel bei gescannten PDFs).
+// Gibt null zurück, wenn auch die Texterkennung nichts findet.
 let letzterPdfFehlerText = '';
 export function letzterPdfFehler() {
   return letzterPdfFehlerText;
+}
+
+// Für PDFs, die nur aus Bildern bestehen: erste Seite als Bild, dann Texterkennung auf dem Handy.
+async function textPerErkennung(datei) {
+  let bild = null;
+  try {
+    const seite = await PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), 0, { quality: 90, maxWidth: 1600, maxHeight: 2400 });
+    bild = seite.uri;
+    const bloecke = await extractTextFromImage(bild.replace('file://', ''));
+    return (bloecke || []).join('\n');
+  } catch (e) {
+    letzterPdfFehlerText = `Texterkennung: ${String(e?.message || e)}`;
+    return null;
+  } finally {
+    try {
+      if (bild) new File(bild).delete();
+    } catch (e) {
+      // aufräumen im Zwischenspeicher ist nicht wichtig
+    }
+  }
 }
 
 async function pdfInhalt(datei) {
@@ -149,8 +171,12 @@ async function pdfInhalt(datei) {
     }
     if (datei.size > MAX_PDF_BYTES) return null;
     // Das PDF-Modul öffnet den Pfad wörtlich: "Weitere%20PDFs" muss "Weitere PDFs" heißen.
-    const text = await extractTextFromPage(entschluesseln(datei.uri), 1);
-    if (!text || text.trim().length < 20) return null;
+    let text = await extractTextFromPage(entschluesseln(datei.uri), 1);
+    if (!text || text.trim().length < 20) text = await textPerErkennung(datei);
+    if (!text || text.trim().length < 20) {
+      letzterPdfFehlerText = `Kein Text erkannt in ${datei.name}`;
+      return null;
+    }
     const art = artAusText(text);
     return { art, datum: art ? datumAusText(text) : null, textTitel: textTitel(text) };
   } catch (e) {
