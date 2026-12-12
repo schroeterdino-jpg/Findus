@@ -196,4 +196,10 @@ function aufraeumVorschlaege(dateien, jetzt) {
   return liste.sort((a, b) => (a.groesse === 0 ? 0 : 1) - (b.groesse === 0 ? 0 : 1) || a.zeit - b.zeit);
 }
 
-module.exports = { aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+// Diese Ordner zeigt Findus nur an. Fotos, Musik und Systemordner sortiert es nicht um.
+const NUR_ANSEHEN = ['dcim', 'pictures', 'movies', 'music', 'alarms', 'notifications', 'podcasts', 'ringtones', 'recordings', 'audiobooks', 'samsung', 'documents'];
+function nurAnsehen(ordnerName) {
+  return NUR_ANSEHEN.includes(String(ordnerName).toLowerCase());
+}
+
+module.exports = { nurAnsehen, aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
