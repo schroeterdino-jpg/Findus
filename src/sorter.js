@@ -179,4 +179,21 @@ function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+// Welche Dateien könnte man löschen? Leere Dateien und Dateien, die über ein Jahr nicht angefasst wurden.
+const JAHR_MS = 365 * 24 * 3600 * 1000;
+function aufraeumGrund(datei, jetzt) {
+  if (datei.groesse === 0) return 'Diese Datei ist komplett leer.';
+  if (datei.zeit && jetzt - datei.zeit > JAHR_MS) return 'Diese Datei ist seit über einem Jahr unverändert.';
+  return null;
+}
+function aufraeumVorschlaege(dateien, jetzt) {
+  const liste = [];
+  for (const d of dateien) {
+    const grund = aufraeumGrund(d, jetzt);
+    if (grund) liste.push({ ...d, grund });
+  }
+  // Leere zuerst, dann die ältesten
+  return liste.sort((a, b) => (a.groesse === 0 ? 0 : 1) - (b.groesse === 0 ? 0 : 1) || a.zeit - b.zeit);
+}
+
+module.exports = { aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };

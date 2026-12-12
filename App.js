@@ -7,7 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   alleDateien, aufraeumen, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
 } from './src/storage';
-import { datumUhrzeitText, ortText } from './src/sorter';
+import { aufraeumVorschlaege, datumUhrzeitText, ortText } from './src/sorter';
 
 const PAKET = 'com.schroeterdino.findus';
 const FARBE = {
@@ -86,6 +86,7 @@ function DateiKarte({ datei, onGeloescht }) {
       <Text style={datei.titel ? s.dateiKlein : s.dateiName}>{datei.name}</Text>
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
       {datei.dateiZeit || datei.zeit ? <Text style={s.dateiKlein}>Datei vom: {datumUhrzeitText(datei.dateiZeit || datei.zeit)}</Text> : null}
+      {datei.grund ? <Text style={s.grund}>{datei.grund}</Text> : null}
       {datei.original ? <Text style={s.dateiKlein}>Vorher hieß die Datei: {datei.original}</Text> : null}
       <View style={s.zeile}>
         <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
@@ -238,6 +239,7 @@ export default function App() {
         <GrosserKnopf titel="Neu hinzugekommen" unter="Das Neueste zuerst" onPress={() => { neuLaden(); setSeite('neu'); }} />
         <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
         <GrosserKnopf titel="Suchen" unter="Name der Datei eintippen" onPress={() => { neuLaden(); setSuche(''); setSeite('suche'); }} />
+        <GrosserKnopf titel="Aufräum-Vorschläge" unter="Leere und alte Dateien" onPress={() => { neuLaden(); setSeite('vorschlaege'); }} />
         <GrosserKnopf titel="Jetzt aufräumen" helle onPress={pruefenUndAufraeumen} />
       </View>
     );
@@ -267,6 +269,13 @@ export default function App() {
       <View style={{ flex: 1 }}>
         <Kopf titel={kat} zurueck={() => setSeite('dateien')} />
         <Liste onGeloescht={neuLaden} daten={dateien.filter((d) => d.weg[0] === kat)} leer="Hier ist nichts." />
+      </View>
+    );
+  } else if (seite === 'vorschlaege') {
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel="Aufräum-Vorschläge" zurueck={zurStart} />
+        <Liste onGeloescht={neuLaden} daten={aufraeumVorschlaege(dateien, Date.now())} leer="Alles in Ordnung. Es gibt nichts zum Löschen." />
       </View>
     );
   } else if (seite === 'suche') {
@@ -327,5 +336,6 @@ const s = StyleSheet.create({
   meldung: { backgroundColor: FARBE.gruenHell, borderRadius: 16, padding: 16, marginTop: 8, borderWidth: 2, borderColor: FARBE.gruen },
   meldungText: { fontSize: 22, fontWeight: '800', color: FARBE.gruen },
   meldungUnter: { fontSize: 18, color: FARBE.text, marginTop: 4 },
+  grund: { fontSize: 18, fontWeight: '700', color: '#B3261E', marginTop: 4 },
   eingabe: { backgroundColor: FARBE.karte, borderWidth: 2, borderColor: FARBE.blau, borderRadius: 14, fontSize: 24, paddingHorizontal: 16, paddingVertical: 14, color: FARBE.text, marginTop: 6 },
 });
