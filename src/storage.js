@@ -69,11 +69,34 @@ export function zugriffOk() {
   try {
     new Directory(DOWNLOAD_URI).list();
     ordnerSicher(FINDUS_WEG);
+    lesenTesten();
     letzterFehlerText = '';
     return true;
   } catch (e) {
     fehlerMerken(e);
     return false;
+  }
+}
+
+// Ordner anlegen und auflisten geht manchmal auch ohne die große Erlaubnis. Eine Datei lesen geht nur mit ihr.
+// Darum probieren wir, aus einer Datei im Findus-Ordner ein Byte zu lesen. Nur eine fehlende Erlaubnis zählt als Fehler.
+function lesenTesten() {
+  const liste = [];
+  dateienIn(new Directory(FINDUS_URI), liste);
+  const datei = liste[0];
+  if (!datei) return;
+  let griff = null;
+  try {
+    griff = datei.open();
+    griff.readBytes(1);
+  } catch (e) {
+    if (/permission|erlaubnis|denied/i.test(String(e?.message || e))) throw e;
+  } finally {
+    try {
+      if (griff) griff.close();
+    } catch (e) {
+      // schließen ist nicht wichtig
+    }
   }
 }
 
