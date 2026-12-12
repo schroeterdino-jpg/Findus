@@ -5,9 +5,9 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, zugriffOk,
 } from './src/storage';
-import { aufraeumVorschlaege, datumUhrzeitText, ortText } from './src/sorter';
+import { aufraeumVorschlaege, datumUhrzeitText, kategorie, ortText } from './src/sorter';
 
 const PAKET = 'com.schroeterdino.findus';
 const FARBE = {
@@ -87,6 +87,7 @@ function DateiKarte({ datei, onGeloescht }) {
       <Text style={s.ort}>Gespeichert in: {ortText(datei.weg)}</Text>
       {datei.dateiZeit || datei.zeit ? <Text style={s.dateiKlein}>Datei vom: {datumUhrzeitText(datei.dateiZeit || datei.zeit)}</Text> : null}
       {datei.grund ? <Text style={s.grund}>{datei.grund}</Text> : null}
+      {datei.vorherOrt ? <Text style={s.dateiKlein}>Vorher lag die Datei in: {datei.vorherOrt}</Text> : null}
       {datei.original ? <Text style={s.dateiKlein}>Vorher hieß die Datei: {datei.original}</Text> : null}
       <View style={s.zeile}>
         <Pressable style={[s.klein, { flex: 1 }]} onPress={() => dateiOeffnen(datei.uri, datei.name).catch(fehler)}>
@@ -146,6 +147,10 @@ export default function App() {
   const [suche, setSuche] = useState('');
   const [versuchtNochmal, setVersuchtNochmal] = useState(false);
   const [fehlerText, setFehlerText] = useState('');
+  const [ordnerInfos, setOrdnerInfos] = useState([]);
+  const [fremdName, setFremdName] = useState(null);
+  const [fremdDateien, setFremdDateien] = useState([]);
+  const [fremdBusy, setFremdBusy] = useState(false);
   const laeuft = useRef(false);
 
   const neuLaden = useCallback(() => {
@@ -162,6 +167,53 @@ export default function App() {
       setListenFehler(`Liste: ${String(e?.message || e)}`);
     }
   }, []);
+
+  const ordnerLaden = useCallback(() => {
+    try {
+      setOrdnerInfos(ordnerAufHandy());
+      setListenFehler('');
+    } catch (e) {
+      setListenFehler(`Ordner: ${String(e?.message || e)}`);
+    }
+  }, []);
+
+  const fremdLaden = useCallback((name) => {
+    try {
+      setFremdDateien(dateienImOrdner(name));
+    } catch (e) {
+      setListenFehler(`Ordner ${name}: ${String(e?.message || e)}`);
+    }
+  }, []);
+
+  const fremdSortieren = (name) => {
+    const anzahl = fremdDateien.filter((d) => kategorie(d.name)).length;
+    if (anzahl === 0) { Alert.alert('Nichts zu sortieren', 'In diesem Ordner gibt es keine Dateien, die Findus sortieren kann.'); return; }
+    Alert.alert(
+      `„${name}“ sortieren?`,
+      `Findus verschiebt ${anzahl} ${anzahl === 1 ? 'Datei' : 'Dateien'} aus diesem Ordner in seine eigenen Ordner. Danach liegen sie nicht mehr in „${name}“. Bei jeder Datei steht dann, wo sie vorher lag.`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Ja, sortieren',
+          onPress: async () => {
+            setFremdBusy(true);
+            try {
+              const r = await ordnerSortieren(name, setStatusText);
+              setMeldung(`${r.verschoben} ${r.verschoben === 1 ? 'Datei' : 'Dateien'} aus „${name}“ sortiert.${r.fehler ? ` ${r.fehler} nicht.` : ''}`);
+              if (r.fehler > 0) setFehlerText(letzterFehler());
+            } catch (e) {
+              Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
+            } finally {
+              setStatusText('');
+              setFremdBusy(false);
+              fremdLaden(name);
+              neuLaden();
+            }
+          },
+        },
+      ],
+    );
+  };
 
   const pruefenUndAufraeumen = useCallback(async () => {
     if (laeuft.current) return;
@@ -196,11 +248,12 @@ export default function App() {
   useEffect(() => {
     const abo = BackHandler.addEventListener('hardwareBackPress', () => {
       if (seite === 'ordner') { setSeite('dateien'); return true; }
+      if (seite === 'fremd') { ordnerLaden(); setSeite('ordnerliste'); return true; }
       if (seite !== 'start' && seite !== 'laedt' && seite !== 'erlaubnis') { setSeite('start'); return true; }
       return false;
     });
     return () => abo.remove();
-  }, [seite]);
+  }, [seite, ordnerLaden]);
 
   const zurStart = () => setSeite('start');
   let inhalt = null;
@@ -239,6 +292,7 @@ export default function App() {
         <GrosserKnopf titel="Neu hinzugekommen" unter="Das Neueste zuerst" onPress={() => { neuLaden(); setSeite('neu'); }} />
         <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
         <GrosserKnopf titel="Suchen" unter="Name der Datei eintippen" onPress={() => { neuLaden(); setSuche(''); setSeite('suche'); }} />
+        <GrosserKnopf titel="Alle Ordner" unter="Auch deine eigenen Ordner" onPress={() => { ordnerLaden(); setSeite('ordnerliste'); }} />
         <GrosserKnopf titel="Aufräum-Vorschläge" unter="Leere und alte Dateien" onPress={() => { neuLaden(); setSeite('vorschlaege'); }} />
         <GrosserKnopf titel="Jetzt aufräumen" helle onPress={pruefenUndAufraeumen} />
       </View>
@@ -269,6 +323,41 @@ export default function App() {
       <View style={{ flex: 1 }}>
         <Kopf titel={kat} zurueck={() => setSeite('dateien')} />
         <Liste onGeloescht={neuLaden} daten={dateien.filter((d) => d.weg[0] === kat)} leer="Hier ist nichts." />
+      </View>
+    );
+  } else if (seite === 'ordnerliste') {
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel="Alle Ordner" zurueck={zurStart} />
+        {listenFehler ? <Text style={s.technik}>Technische Meldung: {listenFehler}</Text> : null}
+        <FlatList
+          data={ordnerInfos}
+          keyExtractor={(o) => o.name}
+          renderItem={({ item }) => (
+            <GrosserKnopf
+              titel={item.name}
+              unter={`${item.viele ? 'über ' : ''}${item.anzahl} ${item.anzahl === 1 ? 'Datei' : 'Dateien'}${item.nurAnsehen ? ' (nur ansehen)' : ''}`}
+              helle={item.nurAnsehen}
+              onPress={() => { setFremdName(item.name); fremdLaden(item.name); setSeite('fremd'); }}
+            />
+          )}
+          ListEmptyComponent={<Text style={s.leer}>Keine Ordner gefunden.</Text>}
+          contentContainerStyle={{ paddingBottom: 40 }}
+        />
+      </View>
+    );
+  } else if (seite === 'fremd') {
+    const sortierbar = !ordnerInfos.find((o) => o.name === fremdName)?.nurAnsehen;
+    inhalt = (
+      <View style={{ flex: 1 }}>
+        <Kopf titel={fremdName} zurueck={() => { ordnerLaden(); setSeite('ordnerliste'); }} />
+        {statusText ? <Text style={s.technik}>Gerade: {statusText}</Text> : null}
+        {sortierbar ? (
+          <GrosserKnopf titel="Diesen Ordner sortieren" unter="Findus räumt die Dateien in seine Ordner" onPress={() => { if (!fremdBusy) fremdSortieren(fremdName); }} />
+        ) : (
+          <Text style={s.hinweis}>Diesen Ordner zeigt Findus nur an. Du kannst Dateien öffnen, senden, umbenennen und löschen.</Text>
+        )}
+        <Liste onGeloescht={() => { fremdLaden(fremdName); neuLaden(); }} daten={fremdDateien} leer="Hier sind keine Dateien." />
       </View>
     );
   } else if (seite === 'vorschlaege') {

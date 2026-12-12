@@ -153,3 +153,11 @@ test('Aufräum-Vorschläge: leer und alt, leere zuerst', () => {
   ], jetzt);
   assert.deepEqual(liste.map((d) => d.name), ['leer.pdf', 'alt.pdf']);
 });
+
+test('Ordner nur ansehen: Fotos und Systemordner', () => {
+  const { nurAnsehen } = require('../src/sorter');
+  assert.equal(nurAnsehen('DCIM'), true);
+  assert.equal(nurAnsehen('Pictures'), true);
+  assert.equal(nurAnsehen('oma'), false);
+  assert.equal(nurAnsehen('Sparkasse'), false);
+});

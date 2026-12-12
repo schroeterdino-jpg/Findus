@@ -4,7 +4,7 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { extractTextFromPage, isAvailable as pdfLesenMoeglich } from 'expo-pdf-text-extract';
-import { anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
+import { nurAnsehen, ortText, anzeigeTitel, dateinameFuer, datumsName, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
 import { extractTextFromImage } from 'expo-text-extractor';
 import PdfThumbnail from 'react-native-pdf-thumbnail';
 import { artAusText, datumAusText, textTitel } from './inhalt';
@@ -320,6 +320,20 @@ function dateienIn(dir, liste) {
   }
 }
 
+// Liest die Datei, sucht Ziel und Namen, verschiebt sie und gibt den Eintrag für den Verlauf zurück.
+async function eineDateiSortieren(eintrag, idx, jetzt, nummer, vorherOrt) {
+  const name = eintrag.name;
+  const zeit = zeitVon(eintrag);
+  const inhalt = await pdfInhalt(eintrag);
+  const weg = zielWegMitInhalt(name, zeit, inhalt);
+  const titel = anzeigeTitel(inhalt, weg);
+  const ziel = await einsortieren(eintrag, weg, wunschName(name, titel) || datumsName(name, zeit));
+  if (titel) idx.titel[ziel.uri] = titel;
+  if (ziel.name !== name) idx.original[ziel.uri] = name;
+  idx.geprueft.push(ziel.uri);
+  return { id: `${jetzt}-${nummer}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, dateiZeit: zeit, titel, original: ziel.name !== name ? name : null, vorherOrt };
+}
+
 // Sortiert alle passenden Dateien aus Downloads in den Findus-Ordner (mit sinnvollem Namen, wenn der alte
 // nichtssagend ist) und schaut danach alte PDFs im Findus-Ordner einmal an.
 // Gibt zurück, was verschoben wurde und was nicht geklappt hat.
@@ -341,14 +355,7 @@ export async function aufraeumen(rueckruf) {
     if (jetzt - zeit < MIN_ALTER_MS) continue;
 
     try {
-      const inhalt = await pdfInhalt(eintrag);
-      const weg = zielWegMitInhalt(name, zeit, inhalt);
-      const titel = anzeigeTitel(inhalt, weg);
-      const ziel = await einsortieren(eintrag, weg, wunschName(name, titel) || datumsName(name, zeit));
-      if (titel) idx.titel[ziel.uri] = titel;
-      if (ziel.name !== name) idx.original[ziel.uri] = name;
-      idx.geprueft.push(ziel.uri);
-      verschoben.push({ id: `${jetzt}-${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, dateiZeit: zeit, titel, original: ziel.name !== name ? name : null });
+      verschoben.push(await eineDateiSortieren(eintrag, idx, jetzt, verschoben.length, null));
     } catch (e) {
       fehler += 1;
       fehlerMerken(e);
@@ -474,6 +481,88 @@ export function alleDateien() {
   sammeln(wurzel, [], ergebnis, indexLesen());
   ergebnis.sort((a, b) => b.zeit - a.zeit);
   return ergebnis;
+}
+
+// ---------- Eigene Ordner auf dem Handy ----------
+
+const MAX_ORDNER_DATEIEN = 2000;
+
+// Sammelt alle Dateien unter einem Ordner (ohne den Findus-Ordner und ohne Android-Daten).
+function dateienMitWeg(dir, weg, liste) {
+  if (liste.length >= MAX_ORDNER_DATEIEN) return;
+  let eintraege = [];
+  try {
+    eintraege = dir.list();
+  } catch (e) {
+    return;
+  }
+  for (const e of eintraege) {
+    if (liste.length >= MAX_ORDNER_DATEIEN) return;
+    if (e instanceof Directory) {
+      if (e.name === 'Findus' || e.name.startsWith('.')) continue;
+      dateienMitWeg(e, [...weg, e.name], liste);
+    } else if (e instanceof File) {
+      liste.push({ datei: e, weg });
+    }
+  }
+}
+
+// Alle Ordner im Hauptspeicher, die Findus nicht selbst verwaltet, mit Anzahl der Dateien.
+export function ordnerAufHandy() {
+  const ergebnis = [];
+  for (const e of new Directory(WURZEL_URI).list()) {
+    if (!(e instanceof Directory)) continue;
+    if (e.name.startsWith('.') || e.name === 'Android' || e.name === 'Download') continue;
+    const liste = [];
+    dateienMitWeg(e, [e.name], liste);
+    ergebnis.push({ name: e.name, anzahl: liste.length, viele: liste.length >= MAX_ORDNER_DATEIEN, nurAnsehen: nurAnsehen(e.name) });
+  }
+  return ergebnis.sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+
+// Alle Dateien in einem Ordner (mit Unterordnern) für die Anzeige.
+export function dateienImOrdner(ordnerName) {
+  const liste = [];
+  dateienMitWeg(new Directory(`${WURZEL_URI}/${ordnerName}`), [ordnerName], liste);
+  return liste
+    .map(({ datei, weg }) => {
+      let groesse = 0;
+      try {
+        groesse = datei.size;
+      } catch (x) {
+        // Größe ist nur Zusatz
+      }
+      return { name: datei.name, weg, uri: datei.uri, zeit: zeitVon(datei), groesse };
+    })
+    .sort((a, b) => b.zeit - a.zeit);
+}
+
+// Sortiert die passenden Dateien eines eigenen Ordners in den Findus-Ordner.
+// Nur auf ausdrücklichen Wunsch der Person. Gibt { verschoben, fehler } zurück.
+export async function ordnerSortieren(ordnerName, rueckruf) {
+  if (nurAnsehen(ordnerName)) throw new Error('Diesen Ordner sortiert Findus nicht um.');
+  statusRueckruf = rueckruf || null;
+  letzterPdfFehlerText = '';
+  const liste = [];
+  dateienMitWeg(new Directory(`${WURZEL_URI}/${ordnerName}`), [ordnerName], liste);
+  const idx = indexLesen();
+  const jetzt = Date.now();
+  const verschoben = [];
+  let fehler = 0;
+  for (const { datei, weg } of liste) {
+    if (!kategorie(datei.name)) continue;
+    try {
+      verschoben.push(await eineDateiSortieren(datei, idx, jetzt, verschoben.length, ortText(weg)));
+    } catch (e) {
+      fehler += 1;
+      fehlerMerken(e);
+    }
+  }
+  status('');
+  statusRueckruf = null;
+  indexSchreiben(idx);
+  if (verschoben.length > 0) verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
+  return { verschoben: verschoben.length, fehler };
 }
 
 // ---------- Öffnen und Senden ----------
