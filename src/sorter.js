@@ -16,6 +16,9 @@ const REGELN = [
 ];
 
 const BILD = ['jpg', 'jpeg', 'png', 'heic', 'webp', 'gif'];
+const VIDEO = ['mp4', 'mkv', 'mov', 'avi', 'webm', '3gp', 'm4v'];
+const MUSIK = ['mp3', 'm4a', 'wav', 'ogg', 'flac', 'aac', 'opus', 'amr'];
+const ARCHIV = ['zip', 'rar', '7z', 'tar', 'gz'];
 const DOKUMENT = ['doc', 'docx', 'odt', 'txt', 'rtf', 'xls', 'xlsx', 'ods', 'csv', 'ppt', 'pptx'];
 
 // Diese Dateien fasst Findus nie an (Downloads, die noch laufen).
@@ -43,7 +46,12 @@ function kategorie(name) {
     return ext === 'pdf' ? 'Weitere PDFs' : 'Dokumente';
   }
   if (BILD.includes(ext)) return 'Bilder';
-  return null; // zum Beispiel APK, ZIP, Videos: bleiben, wo sie sind
+  if (VIDEO.includes(ext)) return 'Videos';
+  if (MUSIK.includes(ext)) return 'Musik';
+  if (ext === 'apk') return 'Programme';
+  if (ARCHIV.includes(ext)) return 'Archive';
+  if (ext) return 'Sonstiges';
+  return null; // ohne Endung: bleibt, wo es ist
 }
 
 // Sucht Monat und Jahr im Dateinamen, zum Beispiel "Abrechnung_September_2026.pdf"
@@ -117,7 +125,7 @@ function nameSchlecht(name) {
   const basis = (i < 0 ? name : name.slice(0, i)).toLowerCase();
   const buchstaben = (basis.match(/[a-zäöüß]/g) || []).length;
   if (/^(?=.*[0-9])[0-9a-f]{6,}$/.test(basis.replace(/[\s_-]/g, ''))) return true; // nur Zahlen und a-f
-  if (/^(doc|scan|download|file|img|image|document|dokument|bild|pdf|unbenannt|untitled)[\s_-]*[0-9a-f]*$/.test(basis)) return true;
+  if (/^(doc|scan|download|file|img|image|document|dokument|bild|pdf|unbenannt|untitled|vid|video|pxl|screenshot|aufnahme|recording|voice)[\s_-]*[0-9a-f]*$/.test(basis.replace(/[\s_-]/g, ''))) return true;
   return buchstaben < 3;
 }
 
@@ -132,6 +140,18 @@ function dateinameFuer(titel, ext) {
   if (n.length > 80) n = n.slice(0, 80).trim();
   if (!n) return null;
   return ext ? `${n}.${ext}` : n;
+}
+
+// Für Dateien ohne lesbaren Inhalt (Fotos, Videos, Aufnahmen) mit nichtssagendem Namen:
+// ein Name aus Art und Datum, zum Beispiel "Foto 2026-12-12 09.27.jpg". Sonst null.
+const ART_NAME = { Bilder: 'Foto', Videos: 'Video', Musik: 'Aufnahme', Dokumente: 'Dokument' };
+function datumsName(name, aenderungsZeit) {
+  const kat = kategorie(name);
+  const wort = kat && ART_NAME[kat];
+  if (!wort || !nameSchlecht(name)) return null;
+  const d = new Date(aenderungsZeit);
+  const z = (n) => String(n).padStart(2, '0');
+  return `${wort} ${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}.${z(d.getMinutes())}.${endung(name)}`;
 }
 
 // Gibt einen freien Dateinamen zurück, wenn es den Namen am Ziel schon gibt.
@@ -150,4 +170,4 @@ function ortText(weg) {
   return weg.join(' › ');
 }
 
-module.exports = { MONATE, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+module.exports = { MONATE, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
