@@ -18,7 +18,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 5; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 6; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -143,12 +143,20 @@ export function letzterPdfFehler() {
 }
 
 // Für PDFs, die nur aus Bildern bestehen: erste Seite als Bild, dann Texterkennung auf dem Handy.
+function mitZeitlimit(versprechen, sekunden, text) {
+  let timer;
+  const limit = new Promise((_, nein) => {
+    timer = setTimeout(() => nein(new Error(text)), sekunden * 1000);
+  });
+  return Promise.race([versprechen, limit]).finally(() => clearTimeout(timer));
+}
+
 async function textPerErkennung(datei) {
   let bild = null;
   try {
-    const seite = await PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), 0, { quality: 90, maxWidth: 1600, maxHeight: 2400 });
+    const seite = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), 0, { quality: 90, maxWidth: 1600, maxHeight: 2400 }), 30, 'Seite als Bild machen dauerte zu lange');
     bild = seite.uri;
-    const bloecke = await extractTextFromImage(bild.replace('file://', ''));
+    const bloecke = await mitZeitlimit(extractTextFromImage(bild.replace('file://', '')), 30, 'Texterkennung dauerte zu lange');
     return (bloecke || []).join('\n');
   } catch (e) {
     letzterPdfFehlerText = `Texterkennung: ${String(e?.message || e)}`;
