@@ -4,8 +4,8 @@ import { getContentUriAsync } from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import * as IntentLauncher from 'expo-intent-launcher';
 import { extractTextFromPage, isAvailable as pdfLesenMoeglich } from 'expo-pdf-text-extract';
-import { anzeigeTitel, endung, freierName, kategorie, zielWegMitInhalt } from './sorter';
-import { artAusText, datumAusText } from './inhalt';
+import { anzeigeTitel, dateinameFuer, endung, freierName, kategorie, nameSchlecht, zielWegMitInhalt } from './sorter';
+import { artAusText, datumAusText, textTitel } from './inhalt';
 
 export const DOWNLOAD_URI = 'file:///storage/emulated/0/Download';
 export const FINDUS_URI = 'file:///storage/emulated/0/Documents/Findus';
@@ -15,7 +15,8 @@ const LOG_NAME = 'findus-verlauf.json';
 const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nicht angefasst
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
-const MAX_NACHSORTIEREN = 25; // so viele alte Nummern-PDFs pro Durchgang
+const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
+const INDEX_VERSION = 2; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -101,17 +102,22 @@ function verlaufSchreiben(liste) {
   }
 }
 
-// ---------- Titel-Merkzettel ----------
-// Merkt sich für jede Datei den verständlichen Titel und welche PDFs schon gelesen wurden.
+// ---------- Merkzettel ----------
+// Merkt sich pro Datei den verständlichen Titel, den früheren Namen und welche PDFs schon gelesen wurden.
 
 function indexLesen() {
+  const leer = { titel: {}, original: {}, geprueft: [] };
   try {
     const f = new File(Paths.document, TITEL_NAME);
-    if (!f.exists) return { titel: {}, geprueft: [] };
+    if (!f.exists) return leer;
     const x = JSON.parse(f.textSync());
-    return { titel: x.titel || {}, geprueft: Array.isArray(x.geprueft) ? x.geprueft : [] };
+    return {
+      titel: x.titel || {},
+      original: x.original || {},
+      geprueft: x.v === INDEX_VERSION && Array.isArray(x.geprueft) ? x.geprueft : [],
+    };
   } catch (e) {
-    return { titel: {}, geprueft: [] };
+    return leer;
   }
 }
 
@@ -119,7 +125,7 @@ function indexSchreiben(idx) {
   try {
     const f = new File(Paths.document, TITEL_NAME);
     if (!f.exists) f.create();
-    f.writeSync(JSON.stringify({ titel: idx.titel, geprueft: idx.geprueft.slice(-2000) }));
+    f.writeSync(JSON.stringify({ v: INDEX_VERSION, titel: idx.titel, original: idx.original, geprueft: idx.geprueft.slice(-2000) }));
   } catch (e) {
     // nur Komfort
   }
@@ -127,8 +133,8 @@ function indexSchreiben(idx) {
 
 // ---------- PDF lesen ----------
 
-// Liest die erste Seite einer PDF und erkennt Art und Monat.
-// Gibt null zurück, wenn nichts Eindeutiges drinsteht (zum Beispiel bei gescannten PDFs).
+// Liest die erste Seite einer PDF: erkennt Art und Monat und merkt sich die ersten Zeilen als Titel.
+// Gibt null zurück, wenn kein brauchbarer Text drinsteht (zum Beispiel bei gescannten PDFs).
 async function pdfInhalt(datei) {
   if (endung(datei.name) !== 'pdf') return null;
   try {
@@ -136,22 +142,30 @@ async function pdfInhalt(datei) {
     const text = await extractTextFromPage(datei.uri, 1);
     if (!text || text.trim().length < 20) return null;
     const art = artAusText(text);
-    if (!art) return null;
-    return { art, datum: datumAusText(text) };
+    return { art, datum: art ? datumAusText(text) : null, textTitel: textTitel(text) };
   } catch (e) {
     return null;
   }
 }
 
+// Neuer Dateiname aus dem Titel, aber nur wenn der alte nichtssagend ist.
+function wunschName(name, titel) {
+  if (!titel || !nameSchlecht(name)) return null;
+  return dateinameFuer(titel, endung(name));
+}
+
 // ---------- Aufräumen ----------
 
-// Verschiebt eine Datei in den Zielordner (legt ihn bei Bedarf an) und gibt Name und neuen Ort zurück.
-async function einsortieren(eintrag, weg) {
+function nachbarnVon(datei) {
+  return datei.parentDirectory.list().filter((e) => e.uri !== datei.uri).map((e) => e.name);
+}
+
+// Verschiebt eine Datei in den Zielordner (legt ihn bei Bedarf an), gibt ihr auf Wunsch einen neuen Namen
+// und gibt Name und neuen Ort zurück.
+async function einsortieren(eintrag, weg, neuerWunschName) {
   const zielOrdner = ordnerSicher([...FINDUS_WEG, ...weg]);
-  const quelle = eintrag.parentDirectory;
-  const nachbarn = quelle.list().filter((e) => e.uri !== eintrag.uri).map((e) => e.name);
-  const belegt = [...zielOrdner.list().map((e) => e.name), ...nachbarn];
-  const neuerName = freierName(eintrag.name, belegt);
+  const belegt = [...zielOrdner.list().map((e) => e.name), ...nachbarnVon(eintrag)];
+  const neuerName = freierName(neuerWunschName || eintrag.name, belegt);
   if (neuerName !== eintrag.name) eintrag.rename(neuerName);
   try {
     await eintrag.move(zielOrdner);
@@ -161,6 +175,14 @@ async function einsortieren(eintrag, weg) {
     eintrag.delete();
   }
   return { name: neuerName, uri: new File(zielOrdner, neuerName).uri };
+}
+
+function entschluesseln(text) {
+  try {
+    return decodeURIComponent(text);
+  } catch (e) {
+    return text;
+  }
 }
 
 function dateienIn(dir, liste) {
@@ -176,8 +198,8 @@ function dateienIn(dir, liste) {
   }
 }
 
-// Sortiert alle passenden Dateien aus Downloads in den Findus-Ordner und
-// sortiert danach alte PDFs aus "Weitere PDFs" nach, wenn ihr Inhalt erkannt wird.
+// Sortiert alle passenden Dateien aus Downloads in den Findus-Ordner (mit sinnvollem Namen, wenn der alte
+// nichtssagend ist) und schaut danach alte PDFs im Findus-Ordner einmal an.
 // Gibt zurück, was verschoben wurde und was nicht geklappt hat.
 export async function aufraeumen() {
   const verschoben = [];
@@ -197,22 +219,23 @@ export async function aufraeumen() {
       const inhalt = await pdfInhalt(eintrag);
       const weg = zielWegMitInhalt(name, zeit, inhalt);
       const titel = anzeigeTitel(inhalt, weg);
-      const ziel = await einsortieren(eintrag, weg);
+      const ziel = await einsortieren(eintrag, weg, wunschName(name, titel));
       if (titel) idx.titel[ziel.uri] = titel;
+      if (ziel.name !== name) idx.original[ziel.uri] = name;
       idx.geprueft.push(ziel.uri);
-      verschoben.push({ id: `${jetzt}-${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, titel });
+      verschoben.push({ id: `${jetzt}-${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, titel, original: ziel.name !== name ? name : null });
     } catch (e) {
       fehler += 1;
       fehlerMerken(e);
     }
   }
 
-  // 2. Alte PDFs ohne erkennbaren Namen noch einmal anschauen (jede nur einmal)
+  // 2. Alte PDFs im Findus-Ordner, die noch nie gelesen wurden (jede nur einmal)
   try {
-    const weitere = new Directory(`${FINDUS_URI}/Weitere PDFs`);
-    if (weitere.exists) {
+    const wurzel = new Directory(FINDUS_URI);
+    if (wurzel.exists) {
       const kandidaten = [];
-      dateienIn(weitere, kandidaten);
+      dateienIn(wurzel, kandidaten);
       let geprueftJetzt = 0;
       for (const datei of kandidaten) {
         if (geprueftJetzt >= MAX_NACHSORTIEREN) break;
@@ -221,14 +244,37 @@ export async function aufraeumen() {
         idx.geprueft.push(datei.uri);
         const inhalt = await pdfInhalt(datei);
         if (!inhalt) continue;
-        const weg = zielWegMitInhalt(datei.name, zeitVon(datei), inhalt);
-        if (!weg || weg[0] === 'Weitere PDFs') continue;
+
+        const alterName = datei.name;
+        const aktuell = entschluesseln(datei.uri.slice(FINDUS_URI.length + 1)).split('/').slice(0, -1);
+        let weg = aktuell;
+        // Verschoben wird nur aus "Weitere PDFs". Was schon in einem anderen Ordner liegt, bleibt dort.
+        if (aktuell[0] === 'Weitere PDFs') {
+          const neu = zielWegMitInhalt(alterName, zeitVon(datei), inhalt);
+          if (neu && neu[0] !== 'Weitere PDFs') weg = neu;
+        }
+        const titel = anzeigeTitel(inhalt, weg.length === 3 ? weg : null);
+        const neuerWunsch = wunschName(alterName, titel);
+        const umziehen = weg.join('/') !== aktuell.join('/');
+
         try {
-          const titel = anzeigeTitel(inhalt, weg);
-          const ziel = await einsortieren(datei, weg);
-          if (titel) idx.titel[ziel.uri] = titel;
-          idx.geprueft.push(ziel.uri);
-          verschoben.push({ id: `${jetzt}-n${verschoben.length}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, titel });
+          let uri = datei.uri;
+          let name = alterName;
+          if (umziehen) {
+            const z = await einsortieren(datei, weg, neuerWunsch);
+            uri = z.uri;
+            name = z.name;
+          } else if (neuerWunsch) {
+            name = freierName(neuerWunsch, nachbarnVon(datei));
+            datei.rename(name);
+            uri = datei.uri;
+          }
+          if (titel) idx.titel[uri] = titel;
+          if (name !== alterName) idx.original[uri] = alterName;
+          idx.geprueft.push(uri);
+          if (umziehen || name !== alterName) {
+            verschoben.push({ id: `${jetzt}-n${verschoben.length}-${name}`, name, weg, uri, zeit: jetzt, titel, original: name !== alterName ? alterName : null });
+          }
         } catch (e) {
           fehler += 1;
           fehlerMerken(e);
@@ -258,7 +304,7 @@ function sammeln(dir, weg, ergebnis, idx) {
   for (const e of eintraege) {
     if (e instanceof Directory) sammeln(e, [...weg, e.name], ergebnis, idx);
     else if (e instanceof File) {
-      ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse: e.size, titel: idx.titel[e.uri] || null });
+      ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse: e.size, titel: idx.titel[e.uri] || null, original: idx.original[e.uri] || null });
     }
   }
 }

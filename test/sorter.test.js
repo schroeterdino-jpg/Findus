@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { anzeigeTitel, datumAusName, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig } = require('../src/sorter');
+const { anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig } = require('../src/sorter');
 
 test('Abrechnung wird erkannt', () => {
   assert.strictEqual(kategorie('Gehaltsabrechnung_11_2026.pdf'), 'Abrechnungen');
@@ -95,4 +95,31 @@ test('Zielweg mit Inhalt: ohne Inhalt wie vorher', () => {
   assert.deepStrictEqual(zielWegMitInhalt('84736251.pdf', dez, null), ['Weitere PDFs', '2026', 'Dezember']);
   assert.strictEqual(zielWegMitInhalt('film.mp4', dez, null), null);
   assert.strictEqual(anzeigeTitel(null, ['a', 'b', 'c']), null);
+});
+
+test('Nichtssagende Dateinamen werden erkannt', () => {
+  assert.strictEqual(nameSchlecht('08fed0dab391ce54.pdf'), true);
+  assert.strictEqual(nameSchlecht('84736251.pdf'), true);
+  assert.strictEqual(nameSchlecht('scan_0001.pdf'), true);
+  assert.strictEqual(nameSchlecht('Download.pdf'), true);
+  assert.strictEqual(nameSchlecht('12.pdf'), true);
+  assert.strictEqual(nameSchlecht('Gehaltsabrechnung_09_2026.pdf'), false);
+  assert.strictEqual(nameSchlecht('Mietvertrag.pdf'), false);
+  assert.strictEqual(nameSchlecht('Decade.pdf'), false);
+  assert.strictEqual(nameSchlecht('Abrechnungen AN ohne 0 Korrekturen_September_2026.pdf'), false);
+});
+
+test('Dateiname aus Titel', () => {
+  assert.strictEqual(dateinameFuer('Gehaltsabrechnung, September 2026', 'pdf'), 'Gehaltsabrechnung September 2026.pdf');
+  assert.strictEqual(dateinameFuer('CarPal - Quick User Guide', 'pdf'), 'CarPal - Quick User Guide.pdf');
+  assert.strictEqual(dateinameFuer('Brief: an/von "Oma"?', 'pdf'), 'Brief an von Oma.pdf');
+  assert.strictEqual(dateinameFuer('   ', 'pdf'), null);
+  assert.ok(dateinameFuer('x'.repeat(200), 'pdf').length <= 84);
+});
+
+test('Anzeigetitel bei Anleitung und unbekannter PDF', () => {
+  const weg = ['Anleitungen', '2026', 'Dezember'];
+  assert.strictEqual(anzeigeTitel({ art: { kategorie: 'Anleitungen', titel: 'Anleitung' }, datum: null, textTitel: 'CarPal - Quick User Guide' }, weg), 'CarPal - Quick User Guide');
+  assert.strictEqual(anzeigeTitel({ art: null, datum: null, textTitel: 'Brief an Oma' }, ['Weitere PDFs', '2026', 'Dezember']), 'Brief an Oma');
+  assert.strictEqual(anzeigeTitel({ art: null, datum: null, textTitel: null }, weg), null);
 });
