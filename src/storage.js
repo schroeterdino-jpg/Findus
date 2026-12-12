@@ -565,6 +565,61 @@ export async function ordnerSortieren(ordnerName, rueckruf) {
   return { verschoben: verschoben.length, fehler };
 }
 
+// ---------- Leere Ordner ----------
+
+const SYSTEM_ORDNER = ['android', 'dcim', 'documents', 'download', 'movies', 'music', 'pictures', 'alarms', 'notifications', 'podcasts', 'ringtones', 'recordings', 'audiobooks'];
+const MAX_ORDNER_PRUEFEN = 800;
+
+// Gibt zurück, ob unter dem Ordner irgendwo eine Datei liegt. Ordner ganz ohne Dateien kommen in "leer".
+function pruefeOrdner(dir, weg, leer, zaehler) {
+  let eintraege = [];
+  try {
+    eintraege = dir.list();
+  } catch (e) {
+    return true; // nicht lesbar: lieber nicht vorschlagen
+  }
+  zaehler.n += 1;
+  let hatDatei = false;
+  for (const e of eintraege) {
+    if (e instanceof File) hatDatei = true;
+    else if (e instanceof Directory) {
+      if (e.name === 'Findus' || e.name.startsWith('.')) { hatDatei = true; continue; }
+      if (zaehler.n >= MAX_ORDNER_PRUEFEN) { hatDatei = true; continue; }
+      if (pruefeOrdner(e, [...weg, e.name], leer, zaehler)) hatDatei = true;
+    }
+  }
+  if (!hatDatei) {
+    // Was darunter schon als leer vorgemerkt wurde, zählt jetzt zu diesem Ordner
+    for (let i = leer.length - 1; i >= 0; i -= 1) {
+      if (leer[i].weg.length > weg.length && weg.every((w, k) => leer[i].weg[k] === w)) leer.splice(i, 1);
+    }
+    leer.push({ name: weg[weg.length - 1], weg, uri: dir.uri });
+  }
+  return hatDatei;
+}
+
+// Ordner im Hauptspeicher, in denen nirgends mehr eine Datei liegt. Systemordner wie Music oder DCIM selbst nicht.
+export function leereOrdner() {
+  const leer = [];
+  const zaehler = { n: 0 };
+  for (const e of new Directory(WURZEL_URI).list()) {
+    if (!(e instanceof Directory) || e.name.startsWith('.') || e.name === 'Android') continue;
+    pruefeOrdner(e, [e.name], leer, zaehler);
+  }
+  return leer
+    .filter((o) => !(o.weg.length === 1 && SYSTEM_ORDNER.includes(o.weg[0].toLowerCase())))
+    .sort((a, b) => a.weg.join('/').localeCompare(b.weg.join('/'), 'de'));
+}
+
+// Löscht einen Ordner nur, wenn wirklich keine Datei darin liegt.
+export function leerenOrdnerLoeschen(uri) {
+  const dir = new Directory(uri);
+  const test = [];
+  dateienMitWeg(dir, [], test);
+  if (test.length > 0) throw new Error('In dem Ordner liegt doch noch eine Datei. Er wird nicht gelöscht.');
+  dir.delete();
+}
+
 // ---------- Öffnen und Senden ----------
 
 // Android gibt Dateien aus dem freien Speicher nicht direkt an andere Apps weiter.

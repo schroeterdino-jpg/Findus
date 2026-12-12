@@ -5,7 +5,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, leereOrdner, leerenOrdnerLoeschen, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, zugriffOk,
 } from './src/storage';
 import { aufraeumVorschlaege, datumUhrzeitText, kategorie, ortText } from './src/sorter';
 
@@ -113,7 +113,7 @@ function DateiKarte({ datei, onGeloescht }) {
       ) : (
         <View style={[s.zeile, { marginTop: 8 }]}>
           <Pressable style={[s.klein, { flex: 1 }]} onPress={() => { setNeuerName(basisName(datei.name)); setAendern(true); }}>
-            <Text style={s.kleinText}>Umbenennen</Text>
+            <Text style={s.kleinText} numberOfLines={1} adjustsFontSizeToFit>Umbenennen</Text>
           </Pressable>
           <Pressable style={[s.klein, s.kleinRot, { flex: 1 }]} onPress={loeschen}>
             <Text style={s.kleinText}>Löschen</Text>
@@ -124,9 +124,44 @@ function DateiKarte({ datei, onGeloescht }) {
   );
 }
 
-function Liste({ daten, leer, onGeloescht }) {
+function OrdnerKarte({ ordner, onGeloescht }) {
+  const loeschen = () => {
+    Alert.alert(
+      'Leeren Ordner löschen?',
+      `Der Ordner „${ordner.name}“ ist leer. Möchtest du ihn löschen?`,
+      [
+        { text: 'Abbrechen', style: 'cancel' },
+        {
+          text: 'Ja, löschen',
+          style: 'destructive',
+          onPress: () => {
+            try {
+              leerenOrdnerLoeschen(ordner.uri);
+              if (onGeloescht) onGeloescht();
+            } catch (e) {
+              Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
+            }
+          },
+        },
+      ],
+    );
+  };
+  return (
+    <View style={s.karte}>
+      <Text style={s.dateiName}>Ordner: {ordner.name}</Text>
+      <Text style={s.ort}>Liegt in: {ordner.weg.length > 1 ? ortText(ordner.weg.slice(0, -1)) : 'Interner Speicher'}</Text>
+      <Text style={s.grund}>Dieser Ordner ist komplett leer.</Text>
+      <Pressable style={[s.klein, s.kleinRot, { marginTop: 8 }]} onPress={loeschen}>
+        <Text style={s.kleinText}>Ordner löschen</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function Liste({ daten, leer, onGeloescht, kopf }) {
   return (
     <FlatList
+      ListHeaderComponent={kopf || null}
       data={daten}
       keyExtractor={(d, i) => d.uri || String(i)}
       renderItem={({ item }) => <DateiKarte datei={item} onGeloescht={onGeloescht} />}
@@ -151,6 +186,7 @@ export default function App() {
   const [fremdName, setFremdName] = useState(null);
   const [fremdDateien, setFremdDateien] = useState([]);
   const [fremdBusy, setFremdBusy] = useState(false);
+  const [leereListe, setLeereListe] = useState([]);
   const laeuft = useRef(false);
 
   const neuLaden = useCallback(() => {
@@ -174,6 +210,15 @@ export default function App() {
       setListenFehler('');
     } catch (e) {
       setListenFehler(`Ordner: ${String(e?.message || e)}`);
+    }
+  }, []);
+
+  const leereLaden = useCallback(() => {
+    try {
+      setLeereListe(leereOrdner());
+    } catch (e) {
+      setLeereListe([]);
+      setListenFehler(`Leere Ordner: ${String(e?.message || e)}`);
     }
   }, []);
 
@@ -293,7 +338,7 @@ export default function App() {
         <GrosserKnopf titel="Meine Dateien" unter="Nach Art geordnet" onPress={() => { neuLaden(); setSeite('dateien'); }} />
         <GrosserKnopf titel="Suchen" unter="Name der Datei eintippen" onPress={() => { neuLaden(); setSuche(''); setSeite('suche'); }} />
         <GrosserKnopf titel="Alle Ordner" unter="Auch deine eigenen Ordner" onPress={() => { ordnerLaden(); setSeite('ordnerliste'); }} />
-        <GrosserKnopf titel="Aufräum-Vorschläge" unter="Leere und alte Dateien" onPress={() => { neuLaden(); setSeite('vorschlaege'); }} />
+        <GrosserKnopf titel="Aufräum-Vorschläge" unter="Leere und alte Dateien, leere Ordner" onPress={() => { neuLaden(); leereLaden(); setSeite('vorschlaege'); }} />
         <GrosserKnopf titel="Jetzt aufräumen" helle onPress={pruefenUndAufraeumen} />
       </ScrollView>
     );
@@ -364,7 +409,12 @@ export default function App() {
     inhalt = (
       <View style={{ flex: 1 }}>
         <Kopf titel="Aufräum-Vorschläge" zurueck={zurStart} />
-        <Liste onGeloescht={neuLaden} daten={aufraeumVorschlaege(dateien, Date.now())} leer="Alles in Ordnung. Es gibt nichts zum Löschen." />
+        <Liste
+          onGeloescht={() => { neuLaden(); leereLaden(); }}
+          daten={aufraeumVorschlaege(dateien, Date.now())}
+          kopf={leereListe.map((o) => <OrdnerKarte key={o.uri} ordner={o} onGeloescht={leereLaden} />)}
+          leer={leereListe.length ? 'Keine leeren oder alten Dateien.' : 'Alles in Ordnung. Es gibt nichts zum Löschen.'}
+        />
       </View>
     );
   } else if (seite === 'suche') {
