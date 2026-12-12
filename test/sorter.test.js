@@ -169,3 +169,12 @@ test('Vorschau-Art: Foto, PDF, sonst nichts', () => {
   assert.equal(vorschauArt('a.docx'), null);
   assert.equal(vorschauArt('ohne'), null);
 });
+
+test('Textsuche: findet Wort mit Umfeld, ignoriert Groß- und Kleinschreibung', () => {
+  const { textTreffer } = require('../src/sorter');
+  const text = 'Rechnung der Telekom Deutschland GmbH für Dezember 2026 über 39,95 Euro';
+  assert.ok(textTreffer(text, 'telekom').includes('Telekom'));
+  assert.equal(textTreffer(text, 'vodafone'), null);
+  assert.equal(textTreffer(text, 'a'), null);
+  assert.equal(textTreffer('', 'telekom'), null);
+});

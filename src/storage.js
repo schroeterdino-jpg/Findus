@@ -18,7 +18,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 7; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 8; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -136,7 +136,7 @@ function verlaufSchreiben(liste) {
 // Merkt sich pro Datei den verständlichen Titel, den früheren Namen und welche PDFs schon gelesen wurden.
 
 function indexLesen() {
-  const leer = { titel: {}, original: {}, geprueft: [], hinweis: '' };
+  const leer = { titel: {}, original: {}, text: {}, geprueft: [], hinweis: '' };
   try {
     const f = new File(Paths.document, TITEL_NAME);
     if (!f.exists) return leer;
@@ -144,6 +144,7 @@ function indexLesen() {
     return {
       titel: x.titel || {},
       original: x.original || {},
+      text: x.text || {},
       hinweis: typeof x.hinweis === 'string' ? x.hinweis : '',
       geprueft: x.v === INDEX_VERSION && Array.isArray(x.geprueft) ? x.geprueft : [],
     };
@@ -156,7 +157,7 @@ function indexSchreiben(idx) {
   try {
     const f = new File(Paths.document, TITEL_NAME);
     if (!f.exists) f.create();
-    f.writeSync(JSON.stringify({ v: INDEX_VERSION, titel: idx.titel, original: idx.original, hinweis: idx.hinweis || '', geprueft: idx.geprueft.slice(-2000) }));
+    f.writeSync(JSON.stringify({ v: INDEX_VERSION, titel: idx.titel, original: idx.original, text: idx.text || {}, hinweis: idx.hinweis || '', geprueft: idx.geprueft.slice(-2000) }));
   } catch (e) {
     // nur Komfort
   }
@@ -263,7 +264,7 @@ async function pdfInhalt(datei) {
       return null;
     }
     const art = artAusText(text);
-    return { art, datum: art ? datumAusText(text) : null, textTitel: textTitel(text) };
+    return { art, datum: art ? datumAusText(text) : null, textTitel: textTitel(text), text: text.replace(/\s+/g, ' ').trim().slice(0, 1500) };
   } catch (e) {
     letzterPdfFehlerText = String(e?.message || e);
     return null;
@@ -329,6 +330,7 @@ async function eineDateiSortieren(eintrag, idx, jetzt, nummer, vorherOrt) {
   const titel = anzeigeTitel(inhalt, weg);
   const ziel = await einsortieren(eintrag, weg, wunschName(name, titel) || datumsName(name, zeit));
   if (titel) idx.titel[ziel.uri] = titel;
+  if (inhalt && inhalt.text) idx.text[ziel.uri] = inhalt.text;
   if (ziel.name !== name) idx.original[ziel.uri] = name;
   idx.geprueft.push(ziel.uri);
   return { id: `${jetzt}-${nummer}-${ziel.name}`, name: ziel.name, weg, uri: ziel.uri, zeit: jetzt, dateiZeit: zeit, titel, original: ziel.name !== name ? name : null, vorherOrt };
@@ -409,6 +411,7 @@ export async function aufraeumen(rueckruf) {
             uri = datei.uri;
           }
           if (titel) idx.titel[uri] = titel;
+          if (inhalt.text) idx.text[uri] = inhalt.text;
           if (name !== alterName) idx.original[uri] = alterName;
           idx.geprueft.push(uri);
           if (umziehen || name !== alterName) {
@@ -462,7 +465,7 @@ function sammeln(dir, weg, ergebnis, idx) {
         } catch (x) {
           // Größe ist nur Zusatz
         }
-        ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse, titel: idx.titel[e.uri] || null, original: idx.original[e.uri] || null });
+        ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse, titel: idx.titel[e.uri] || null, original: idx.original[e.uri] || null, text: idx.text[e.uri] || '' });
       }
     } catch (x) {
       letzterListenFehlerText = `Datei ${e && e.name}: ${String(x?.message || x)}`;
@@ -693,6 +696,10 @@ export function dateiUmbenennen(uri, neuerName) {
     }
     idx.original[neueUri] = idx.original[uri] || alterName;
     delete idx.original[uri];
+    if (idx.text[uri]) {
+      idx.text[neueUri] = idx.text[uri];
+      delete idx.text[uri];
+    }
     idx.geprueft = idx.geprueft.map((u) => (u === uri ? neueUri : u));
     indexSchreiben(idx);
   } catch (e) {
@@ -714,6 +721,7 @@ export function dateiLoeschen(uri) {
     const idx = indexLesen();
     delete idx.titel[uri];
     delete idx.original[uri];
+    delete idx.text[uri];
     idx.geprueft = idx.geprueft.filter((u) => u !== uri);
     indexSchreiben(idx);
   } catch (e) {
