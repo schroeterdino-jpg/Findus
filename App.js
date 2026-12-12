@@ -99,6 +99,8 @@ export default function App() {
         return;
       }
       setSeite((alt) => (alt === 'laedt' || alt === 'erlaubnis' ? 'start' : alt));
+      neuLaden(); // Liste sofort zeigen, nicht erst nach dem Aufräumen
+      setStatusText('Schaue nach neuen Dateien …');
       const { verschoben, fehler, pdfFehler } = await aufraeumen(setStatusText);
       if (verschoben.length > 0) setMeldung(`${verschoben.length} neue ${verschoben.length === 1 ? 'Datei' : 'Dateien'} sortiert.`);
       else if (fehler > 0) setMeldung('Manche Dateien konnten nicht sortiert werden.');
