@@ -402,25 +402,45 @@ export async function aufraeumen(rueckruf) {
 
 // ---------- Alle Dateien im Findus-Ordner ----------
 
+let letzterListenFehlerText = '';
+export function letzterListenFehler() {
+  return letzterListenFehlerText;
+}
+
 function sammeln(dir, weg, ergebnis, idx) {
   let eintraege = [];
   try {
     eintraege = dir.list();
   } catch (e) {
+    letzterListenFehlerText = `Ordner ${weg.join('/') || 'Findus'} lesen: ${String(e?.message || e)}`;
     return;
   }
   for (const e of eintraege) {
-    if (e instanceof Directory) sammeln(e, [...weg, e.name], ergebnis, idx);
-    else if (e instanceof File) {
-      ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse: e.size, titel: idx.titel[e.uri] || null, original: idx.original[e.uri] || null });
+    try {
+      if (e instanceof Directory) sammeln(e, [...weg, e.name], ergebnis, idx);
+      else if (e instanceof File) {
+        let groesse = 0;
+        try {
+          groesse = e.size;
+        } catch (x) {
+          // Größe ist nur Zusatz
+        }
+        ergebnis.push({ name: e.name, weg, uri: e.uri, zeit: zeitVon(e), groesse, titel: idx.titel[e.uri] || null, original: idx.original[e.uri] || null });
+      }
+    } catch (x) {
+      letzterListenFehlerText = `Datei ${e && e.name}: ${String(x?.message || x)}`;
     }
   }
 }
 
 export function alleDateien() {
+  letzterListenFehlerText = '';
   const ergebnis = [];
   const wurzel = new Directory(FINDUS_URI);
-  if (!wurzel.exists) return ergebnis;
+  if (!wurzel.exists) {
+    letzterListenFehlerText = 'Der Ordner Documents/Findus wurde nicht gefunden';
+    return ergebnis;
+  }
   sammeln(wurzel, [], ergebnis, indexLesen());
   ergebnis.sort((a, b) => b.zeit - a.zeit);
   return ergebnis;
