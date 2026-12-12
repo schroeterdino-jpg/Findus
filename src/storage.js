@@ -18,7 +18,7 @@ const MIN_ALTER_MS = 60 * 1000; // Dateien jünger als 1 Minute werden noch nich
 const TITEL_NAME = 'findus-titel.json';
 const MAX_PDF_BYTES = 15 * 1024 * 1024; // größere PDFs werden nicht gelesen (dauert zu lange)
 const MAX_NACHSORTIEREN = 25; // so viele alte PDFs pro Durchgang werden nachträglich gelesen
-const INDEX_VERSION = 6; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
+const INDEX_VERSION = 7; // erhöhen, wenn alle PDFs noch einmal gelesen werden sollen
 
 const MIME = {
   pdf: 'application/pdf',
@@ -108,7 +108,7 @@ function verlaufSchreiben(liste) {
 // Merkt sich pro Datei den verständlichen Titel, den früheren Namen und welche PDFs schon gelesen wurden.
 
 function indexLesen() {
-  const leer = { titel: {}, original: {}, geprueft: [] };
+  const leer = { titel: {}, original: {}, geprueft: [], hinweis: '' };
   try {
     const f = new File(Paths.document, TITEL_NAME);
     if (!f.exists) return leer;
@@ -116,6 +116,7 @@ function indexLesen() {
     return {
       titel: x.titel || {},
       original: x.original || {},
+      hinweis: typeof x.hinweis === 'string' ? x.hinweis : '',
       geprueft: x.v === INDEX_VERSION && Array.isArray(x.geprueft) ? x.geprueft : [],
     };
   } catch (e) {
@@ -127,7 +128,7 @@ function indexSchreiben(idx) {
   try {
     const f = new File(Paths.document, TITEL_NAME);
     if (!f.exists) f.create();
-    f.writeSync(JSON.stringify({ v: INDEX_VERSION, titel: idx.titel, original: idx.original, geprueft: idx.geprueft.slice(-2000) }));
+    f.writeSync(JSON.stringify({ v: INDEX_VERSION, titel: idx.titel, original: idx.original, hinweis: idx.hinweis || '', geprueft: idx.geprueft.slice(-2000) }));
   } catch (e) {
     // nur Komfort
   }
@@ -159,25 +160,55 @@ function mitZeitlimit(versprechen, sekunden, text) {
   return Promise.race([versprechen, limit]).finally(() => clearTimeout(timer));
 }
 
+const GENUG_ZEICHEN = 40; // so viel Text reicht, um die PDF zu verstehen
+const MAX_SEITEN = 3; // Titelseiten bestehen oft nur aus einem Logo, deshalb bis zu 3 Seiten
+
+// Für PDFs, die nur aus Bildern bestehen: Seiten als Bild, dann Texterkennung auf dem Handy.
+// Gibt { text, zeichen } zurück; text ist null bei einem Fehler.
 async function textPerErkennung(datei) {
-  let bild = null;
-  try {
-    status(`Mache Bild von Seite 1: ${datei.name}`);
-    const seite = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), 0, { quality: 90, maxWidth: 1600, maxHeight: 2400 }), 30, 'Seite als Bild machen dauerte zu lange');
-    bild = seite.uri;
-    status(`Erkenne Text im Bild: ${datei.name}`);
-    const bloecke = await mitZeitlimit(extractTextFromImage(bild.replace('file://', '')), 30, 'Texterkennung dauerte zu lange');
-    return (bloecke || []).join('\n');
-  } catch (e) {
-    letzterPdfFehlerText = `Texterkennung: ${String(e?.message || e)}`;
-    return null;
-  } finally {
+  let text = '';
+  for (let seite = 0; seite < MAX_SEITEN; seite += 1) {
+    let bild = null;
     try {
-      if (bild) new File(bild).delete();
+      status(`Mache Bild von Seite ${seite + 1}: ${datei.name}`);
+      const b = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), seite, { quality: 90, maxWidth: 1600, maxHeight: 2400 }), 30, 'Seite als Bild machen dauerte zu lange');
+      bild = b.uri;
+      status(`Erkenne Text auf Seite ${seite + 1}: ${datei.name}`);
+      const bloecke = await mitZeitlimit(extractTextFromImage(bild.replace('file://', '')), 30, 'Texterkennung dauerte zu lange');
+      text += `${(bloecke || []).join('\n')}\n`;
     } catch (e) {
-      // aufräumen im Zwischenspeicher ist nicht wichtig
+      if (seite === 0) {
+        letzterPdfFehlerText = `Texterkennung: ${String(e?.message || e)}`;
+        return null;
+      }
+      break; // weniger Seiten als gedacht
+    } finally {
+      try {
+        if (bild) new File(bild).delete();
+      } catch (e) {
+        // aufräumen im Zwischenspeicher ist nicht wichtig
+      }
     }
+    if (text.trim().length >= GENUG_ZEICHEN) break;
   }
+  return text;
+}
+
+// Text aus den ersten Seiten, wenn die PDF echten Text enthält.
+async function textDirekt(datei) {
+  if (datei.size > MAX_PDF_BYTES) return '';
+  let text = '';
+  for (let seite = 1; seite <= MAX_SEITEN; seite += 1) {
+    try {
+      const t = await mitZeitlimit(extractTextFromPage(entschluesseln(datei.uri), seite), 30, 'PDF-Text lesen dauerte zu lange');
+      text += `${t || ''}\n`;
+    } catch (e) {
+      if (seite === 1) throw e;
+      break;
+    }
+    if (text.trim().length >= GENUG_ZEICHEN) break;
+  }
+  return text;
 }
 
 async function pdfInhalt(datei) {
@@ -188,13 +219,17 @@ async function pdfInhalt(datei) {
       letzterPdfFehlerText = 'PDF-Leser ist nicht verfügbar';
       return null;
     }
-    // Das PDF-Modul öffnet den Pfad wörtlich: "Weitere%20PDFs" muss "Weitere PDFs" heißen.
-    // Sehr große PDFs nicht ganz einlesen (Speicher), die Texterkennung auf der ersten Seite geht trotzdem.
-    let text = datei.size > MAX_PDF_BYTES ? '' : await mitZeitlimit(extractTextFromPage(entschluesseln(datei.uri), 1), 30, 'PDF-Text lesen dauerte zu lange');
-    status(`Kein Text, versuche Texterkennung: ${datei.name}`);
-    if (!text || text.trim().length < 20) text = await textPerErkennung(datei);
-    if (!text || text.trim().length < 20) {
-      letzterPdfFehlerText = `Kein Text erkannt in ${datei.name}`;
+    let text = await textDirekt(datei);
+    const direkt = text.trim().length;
+    let erkannt = 0;
+    if (direkt < 20) {
+      const t = await textPerErkennung(datei);
+      if (t === null) return null;
+      text = t;
+      erkannt = t.trim().length;
+    }
+    if (text.trim().length < 20) {
+      letzterPdfFehlerText = `Kein Text erkannt in ${datei.name} (gelesen: ${direkt} Zeichen, Erkennung: ${erkannt} Zeichen)`;
       return null;
     }
     const art = artAusText(text);
@@ -355,11 +390,14 @@ export async function aufraeumen(rueckruf) {
 
   status('');
   statusRueckruf = null;
+  if (fehlerGemerkt) idx.hinweis = fehlerGemerkt;
+  else if (letzterPdfFehlerText) idx.hinweis = letzterPdfFehlerText;
+  else if (verschoben.length > 0) idx.hinweis = '';
   indexSchreiben(idx);
   if (verschoben.length > 0) {
     verlaufSchreiben([...verschoben.slice().reverse(), ...verlaufLesen()]);
   }
-  return { verschoben, fehler, pdfFehler: fehlerGemerkt || letzterPdfFehlerText };
+  return { verschoben, fehler, pdfFehler: fehlerGemerkt || letzterPdfFehlerText || idx.hinweis };
 }
 
 // ---------- Alle Dateien im Findus-Ordner ----------
