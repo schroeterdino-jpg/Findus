@@ -202,4 +202,12 @@ function nurAnsehen(ordnerName) {
   return NUR_ANSEHEN.includes(String(ordnerName).toLowerCase());
 }
 
-module.exports = { nurAnsehen, aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };
+// Was für ein Vorschaubild geht: 'bild' (Foto), 'pdf' oder null
+function vorschauArt(name) {
+  const e = endung(name);
+  if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'heic', 'bmp'].includes(e)) return 'bild';
+  if (e === 'pdf') return 'pdf';
+  return null;
+}
+
+module.exports = { vorschauArt, nurAnsehen, aufraeumGrund, aufraeumVorschlaege, MONATE, datumUhrzeitText, datumsName, anzeigeTitel, dateinameFuer, datumAusName, nameSchlecht, kategorie, zielWeg, zielWegMitInhalt, freierName, ortText, istUnfertig, endung };

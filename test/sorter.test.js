@@ -161,3 +161,11 @@ test('Ordner nur ansehen: Fotos und Systemordner', () => {
   assert.equal(nurAnsehen('oma'), false);
   assert.equal(nurAnsehen('Sparkasse'), false);
 });
+
+test('Vorschau-Art: Foto, PDF, sonst nichts', () => {
+  const { vorschauArt } = require('../src/sorter');
+  assert.equal(vorschauArt('Foto.JPG'), 'bild');
+  assert.equal(vorschauArt('a.pdf'), 'pdf');
+  assert.equal(vorschauArt('a.docx'), null);
+  assert.equal(vorschauArt('ohne'), null);
+});
