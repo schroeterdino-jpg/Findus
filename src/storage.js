@@ -197,16 +197,18 @@ async function textPerErkennung(datei) {
   let text = '';
   for (let seite = 0; seite < MAX_SEITEN; seite += 1) {
     let bild = null;
+    let schritt = 'Bild machen';
     try {
       status(`Mache Bild von Seite ${seite + 1}: ${datei.name}`);
       const b = await mitZeitlimit(PdfThumbnail.generate(entschluesseln(datei.uri).replace('file://', ''), seite, { quality: 90, maxWidth: 1600, maxHeight: 2400 }), 30, 'Seite als Bild machen dauerte zu lange');
       bild = b.uri;
+      schritt = 'Text erkennen';
       status(`Erkenne Text auf Seite ${seite + 1}: ${datei.name}`);
       const bloecke = await mitZeitlimit(extractTextFromImage(bild.replace('file://', '')), 30, 'Texterkennung dauerte zu lange');
       text += `${(bloecke || []).join('\n')}\n`;
     } catch (e) {
       if (seite === 0) {
-        letzterPdfFehlerText = `Texterkennung: ${String(e?.message || e)}`;
+        letzterPdfFehlerText = `Texterkennung (${schritt}): ${String(e?.message || e)}`;
         return null;
       }
       break; // weniger Seiten als gedacht
