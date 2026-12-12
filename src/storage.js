@@ -84,7 +84,12 @@ function lesenTesten() {
   const liste = [];
   dateienIn(new Directory(FINDUS_URI), liste);
   const datei = liste[0];
-  if (!datei) return;
+  if (!datei) {
+    // Ohne die große Erlaubnis zeigt Android einen leeren Ordner, statt einen Fehler zu melden.
+    // Wenn Findus früher schon Dateien einsortiert hat, der Ordner jetzt aber leer wirkt, fehlt die Erlaubnis.
+    if (verlaufLesen().length > 0) throw new Error('Findus-Ordner wirkt leer, obwohl dort Dateien sein müssten (Erlaubnis fehlt?)');
+    return;
+  }
   let griff = null;
   try {
     griff = datei.open();
