@@ -53,6 +53,17 @@ jobs:
           grep -q "play-services-mlkit-text-recognition:19.0.1" "$f"
           sed -i "s#com.google.android.gms:play-services-mlkit-text-recognition:19.0.1#com.google.mlkit:text-recognition:16.0.1#" "$f"
           grep -n "mlkit" "$f"
+      - name: Texterkennung liest das Bild selbst (umgeht einen Fehler im Paket)
+        run: |
+          python3 - <<'PY'
+          p = 'node_modules/expo-text-extractor/android/src/main/java/expo/modules/textextractor/ExpoTextExtractorModule.kt'
+          s = open(p, encoding='utf-8').read()
+          alt = 'val inputImage = InputImage.fromFilePath(context, uri)'
+          neu = 'val bitmap = android.graphics.BitmapFactory.decodeFile(uri.path) ?: throw Exception("Bild nicht lesbar")\n        val inputImage = InputImage.fromBitmap(bitmap, 0)'
+          assert alt in s
+          open(p, 'w', encoding='utf-8').write(s.replace(alt, neu))
+          PY
+          grep -n "fromBitmap" node_modules/expo-text-extractor/android/src/main/java/expo/modules/textextractor/ExpoTextExtractorModule.kt
       - run: npx expo prebuild --platform android --no-install
       - name: Regeln für den PDF-Leser ergänzen
         run: |
