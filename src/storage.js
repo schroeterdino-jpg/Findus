@@ -503,6 +503,38 @@ export async function dateiSenden(uri, name) {
   await Sharing.shareAsync(kopie, { mimeType: mimeFuer(name), dialogTitle: 'Senden' });
 }
 
+// Gibt einer Datei einen neuen Namen (die Endung bleibt) und führt Verlauf und Merkzettel mit.
+// Gibt { name, uri } zurück.
+export function dateiUmbenennen(uri, neuerName) {
+  const datei = new File(uri);
+  const alterName = datei.name;
+  const wunsch = dateinameFuer(neuerName, endung(alterName));
+  if (!wunsch) throw new Error('Bitte gib einen Namen ein.');
+  if (wunsch === alterName) return { name: alterName, uri };
+  if (nachbarnVon(datei).includes(wunsch)) throw new Error('Eine Datei mit diesem Namen gibt es hier schon.');
+  datei.rename(wunsch);
+  const neueUri = datei.uri;
+  try {
+    verlaufSchreiben(verlaufLesen().map((e) => (e.uri === uri ? { ...e, uri: neueUri, name: wunsch, original: e.original || alterName } : e)));
+  } catch (e) {
+    // Verlauf ist nur Komfort
+  }
+  try {
+    const idx = indexLesen();
+    if (idx.titel[uri]) {
+      idx.titel[neueUri] = idx.titel[uri];
+      delete idx.titel[uri];
+    }
+    idx.original[neueUri] = idx.original[uri] || alterName;
+    delete idx.original[uri];
+    idx.geprueft = idx.geprueft.map((u) => (u === uri ? neueUri : u));
+    indexSchreiben(idx);
+  } catch (e) {
+    // Merkzettel ist nur Komfort
+  }
+  return { name: wunsch, uri: neueUri };
+}
+
 // Löscht eine Datei endgültig und entfernt sie aus dem Verlauf und aus dem Merkzettel.
 export function dateiLoeschen(uri) {
   const datei = new File(uri);

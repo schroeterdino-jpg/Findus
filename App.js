@@ -5,7 +5,7 @@ import {
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
-  alleDateien, aufraeumen, dateiLoeschen, dateiOeffnen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
+  alleDateien, aufraeumen, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, letzterListenFehler, verlaufLesen, zugriffOk,
 } from './src/storage';
 import { datumUhrzeitText, ortText } from './src/sorter';
 
@@ -41,7 +41,23 @@ function Kopf({ titel, zurueck }) {
   );
 }
 
+function basisName(name) {
+  const i = name.lastIndexOf('.');
+  return i > 0 ? name.slice(0, i) : name;
+}
+
 function DateiKarte({ datei, onGeloescht }) {
+  const [aendern, setAendern] = useState(false);
+  const [neuerName, setNeuerName] = useState('');
+  const speichern = () => {
+    try {
+      dateiUmbenennen(datei.uri, neuerName);
+      setAendern(false);
+      if (onGeloescht) onGeloescht();
+    } catch (e) {
+      Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
+    }
+  };
   const fehler = (e) => Alert.alert('Das hat leider nicht geklappt', String(e?.message || e));
   const loeschen = () => {
     Alert.alert(
@@ -79,9 +95,29 @@ function DateiKarte({ datei, onGeloescht }) {
           <Text style={s.kleinText}>Senden</Text>
         </Pressable>
       </View>
-      <Pressable style={[s.klein, s.kleinRot, { marginTop: 8 }]} onPress={loeschen}>
-        <Text style={s.kleinText}>Löschen</Text>
-      </Pressable>
+      {aendern ? (
+        <View style={{ marginTop: 8 }}>
+          <Text style={s.dateiKlein}>Neuer Name (die Endung bleibt):</Text>
+          <TextInput style={s.eingabe} value={neuerName} onChangeText={setNeuerName} autoFocus autoCorrect={false} />
+          <View style={[s.zeile, { marginTop: 8 }]}>
+            <Pressable style={[s.klein, s.kleinGruen, { flex: 1 }]} onPress={speichern}>
+              <Text style={s.kleinText}>Speichern</Text>
+            </Pressable>
+            <Pressable style={[s.klein, { flex: 1 }]} onPress={() => setAendern(false)}>
+              <Text style={s.kleinText}>Abbrechen</Text>
+            </Pressable>
+          </View>
+        </View>
+      ) : (
+        <View style={[s.zeile, { marginTop: 8 }]}>
+          <Pressable style={[s.klein, { flex: 1 }]} onPress={() => { setNeuerName(basisName(datei.name)); setAendern(true); }}>
+            <Text style={s.kleinText}>Umbenennen</Text>
+          </Pressable>
+          <Pressable style={[s.klein, s.kleinRot, { flex: 1 }]} onPress={loeschen}>
+            <Text style={s.kleinText}>Löschen</Text>
+          </Pressable>
+        </View>
+      )}
     </View>
   );
 }
