@@ -13,10 +13,18 @@ async function pdfInfo(bytes) {
 
 async function pdfAnwenden(bytes, items) {
   const doc = await PDFDocument.load(bytes);
-  const font = await doc.embedFont(StandardFonts.Helvetica);
-  const erlaubt = new Set(font.getCharacterSet());
+  const SCHRIFTEN = { Helvetica: StandardFonts.Helvetica, TimesRoman: StandardFonts.TimesRoman, Courier: StandardFonts.Courier };
+  const geladen = {};
+  const schriftFuer = async (name) => {
+    const n = SCHRIFTEN[name] ? name : 'Helvetica';
+    if (!geladen[n]) {
+      const font = await doc.embedFont(SCHRIFTEN[n]);
+      geladen[n] = { font, erlaubt: new Set(font.getCharacterSet()) };
+    }
+    return geladen[n];
+  };
   // Zeichen, die die Standardschrift nicht kennt, werden zu "?". Umlaute und ß gehen.
-  const sauber = (t) => Array.from(String(t).replace(/\s+/g, ' ').trim())
+  const sauberMit = (erlaubt, t) => Array.from(String(t).replace(/\s+/g, ' ').trim())
     .map((c) => (erlaubt.has(c.codePointAt(0)) ? c : '?'))
     .join('');
   const seiten = doc.getPages();
@@ -24,7 +32,8 @@ async function pdfAnwenden(bytes, items) {
     const page = seiten[it.seite];
     if (!page) continue;
     const cb = page.getCropBox();
-    const text = sauber(it.text);
+    const { font, erlaubt } = await schriftFuer(it.font);
+    const text = sauberMit(erlaubt, it.text);
     if (!text) continue;
     if (it.typ === 'text') {
       const x = cb.x + it.fx * cb.width;

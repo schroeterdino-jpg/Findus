@@ -656,8 +656,8 @@ export async function pdfBytes(uri) {
 }
 
 // Eine Seite als Bild (für die Anzeige beim Bearbeiten)
-export async function pdfSeiteAlsBild(uri, seite) {
-  return mitZeitlimit(PdfThumbnail.generate(entschluesseln(uri).replace('file://', ''), seite, { quality: 85, maxWidth: 1400 }), 30, 'Die Seite anzeigen dauerte zu lange');
+export async function pdfSeiteAlsBild(uri, seite, breite = 1400) {
+  return mitZeitlimit(PdfThumbnail.generate(entschluesseln(uri).replace('file://', ''), seite, { quality: 85, maxWidth: breite }), 30, 'Die Seite anzeigen dauerte zu lange');
 }
 
 // Speichert das bearbeitete PDF als neue Datei neben dem Original. Das Original bleibt unverändert.
