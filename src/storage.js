@@ -645,6 +645,32 @@ export async function vorschauBild(uri, name) {
   }
 }
 
+// ---------- PDF bearbeiten ----------
+
+const MAX_BEARBEITEN_BYTES = 25 * 1024 * 1024;
+
+export async function pdfBytes(uri) {
+  const f = new File(uri);
+  if (f.size > MAX_BEARBEITEN_BYTES) throw new Error('Dieses PDF ist zu groß zum Bearbeiten.');
+  return new Uint8Array(await f.arrayBuffer());
+}
+
+// Eine Seite als Bild (für die Anzeige beim Bearbeiten)
+export async function pdfSeiteAlsBild(uri, seite) {
+  return mitZeitlimit(PdfThumbnail.generate(entschluesseln(uri).replace('file://', ''), seite, { quality: 85, maxWidth: 1400 }), 30, 'Die Seite anzeigen dauerte zu lange');
+}
+
+// Speichert das bearbeitete PDF als neue Datei neben dem Original. Das Original bleibt unverändert.
+export function pdfKopieSpeichern(uri, bytes) {
+  const orig = new File(uri);
+  const basis = orig.name.replace(/\.pdf$/i, '');
+  const name = freierName(`${basis} bearbeitet.pdf`, [...nachbarnVon(orig), orig.name]);
+  const neu = new File(orig.parentDirectory, name);
+  neu.create();
+  neu.writeBytesSync(bytes);
+  return { name, uri: neu.uri };
+}
+
 // ---------- Öffnen und Senden ----------
 
 // Android gibt Dateien aus dem freien Speicher nicht direkt an andere Apps weiter.
