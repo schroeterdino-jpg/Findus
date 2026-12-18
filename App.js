@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   Alert, AppState, BackHandler, FlatList, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -7,6 +7,7 @@ import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import {
   alleDateien, aufraeumen, dateienImOrdner, dateiLoeschen, dateiOeffnen, dateiUmbenennen, dateiSenden, erlaubnisSeiteOeffnen, letzterFehler, leereOrdner, leerenOrdnerLoeschen, letzterListenFehler, ordnerAufHandy, ordnerSortieren, verlaufLesen, vorschauBild, zugriffOk,
 } from './src/storage';
+import PdfBearbeiten from './src/PdfBearbeiten';
 import { aufraeumVorschlaege, datumUhrzeitText, endung, kategorie, ortText, textTreffer } from './src/sorter';
 
 const PAKET = 'com.schroeterdino.findus';
@@ -66,7 +67,10 @@ function Vorschau({ datei }) {
   );
 }
 
+const BearbeitenContext = createContext(null);
+
 function DateiKarte({ datei, onGeloescht }) {
+  const bearbeiten = useContext(BearbeitenContext);
   const [aendern, setAendern] = useState(false);
   const [neuerName, setNeuerName] = useState('');
   const speichern = () => {
@@ -123,6 +127,11 @@ function DateiKarte({ datei, onGeloescht }) {
           <Text style={s.kleinText}>Senden</Text>
         </Pressable>
       </View>
+      {endung(datei.name) === 'pdf' && bearbeiten ? (
+        <Pressable style={[s.klein, { marginTop: 8, backgroundColor: FARBE.blauDunkel }]} onPress={() => bearbeiten(datei)}>
+          <Text style={s.kleinText}>PDF bearbeiten</Text>
+        </Pressable>
+      ) : null}
       {aendern ? (
         <View style={{ marginTop: 8 }}>
           <Text style={s.dateiKlein}>Neuer Name (die Endung bleibt):</Text>
@@ -213,6 +222,8 @@ export default function App() {
   const [fremdDateien, setFremdDateien] = useState([]);
   const [fremdBusy, setFremdBusy] = useState(false);
   const [leereListe, setLeereListe] = useState([]);
+  const [pdfDatei, setPdfDatei] = useState(null);
+  const [vorherSeite, setVorherSeite] = useState('start');
   const laeuft = useRef(false);
 
   const neuLaden = useCallback(() => {
@@ -431,6 +442,14 @@ export default function App() {
         <Liste onGeloescht={() => { fremdLaden(fremdName); neuLaden(); }} daten={fremdDateien} leer="Hier sind keine Dateien." />
       </View>
     );
+  } else if (seite === 'pdf' && pdfDatei) {
+    inhalt = (
+      <PdfBearbeiten
+        datei={pdfDatei}
+        onZurueck={() => setSeite(vorherSeite)}
+        onFertig={() => { neuLaden(); if (fremdName) fremdLaden(fremdName); setSeite(vorherSeite); }}
+      />
+    );
   } else if (seite === 'vorschlaege') {
     inhalt = (
       <View style={{ flex: 1 }}>
@@ -474,7 +493,9 @@ export default function App() {
     <SafeAreaProvider>
       <SafeAreaView style={s.root}>
         <StatusBar style="dark" />
-        {inhalt}
+        <BearbeitenContext.Provider value={(d) => { setPdfDatei(d); setVorherSeite(seite); setSeite('pdf'); }}>
+          {inhalt}
+        </BearbeitenContext.Provider>
       </SafeAreaView>
     </SafeAreaProvider>
   );
