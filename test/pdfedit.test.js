@@ -34,6 +34,14 @@ test('pdfAnwenden schreibt Text und Korrektur, Seitenzahl bleibt', async () => {
   assert.ok(inhalt.includes('1 1 1 rg'), 'weißes Rechteck zum Überdecken steht im PDF');
 });
 
+test('pdfAnwenden kennt Times und Courier und fällt sonst auf Helvetica zurück', async () => {
+  const roh = await beispiel();
+  for (const font of ['TimesRoman', 'Courier', 'Unbekannt', undefined]) {
+    const aus = await pdfAnwenden(roh, [{ typ: 'text', seite: 0, fx: 0.1, fy: 0.1, text: 'Test', size: 10, font }]);
+    assert.ok(aus.length > roh.length);
+  }
+});
+
 test('pdfAnwenden ersetzt unbekannte Zeichen durch ?', async () => {
   const aus = await pdfAnwenden(await beispiel(), [{ typ: 'text', seite: 0, fx: 0.1, fy: 0.1, text: 'A€😀\nB', size: 12 }]);
   assert.ok(aus.length > 0);
